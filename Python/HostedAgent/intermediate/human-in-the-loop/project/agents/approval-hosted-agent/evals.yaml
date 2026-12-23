@@ -1,0 +1,31 @@
+# Evaluation (schema 2): the gate before a new version goes live, a nightly report on the served version, and live
+# scoring of a sample of production traces. See evaluators/README.md in agent-deployment.
+#
+# WHAT THIS GATE CAN AND CANNOT JUDGE. A hosted agent's gate sends each golden row as a NEW task and scores the answer text.
+# A new task to this agent always ends in a pause, so the text is the one-line PREVIEW message and not the draft (the draft is
+# inside the pending request_info, which the gate does not read). So these rows check the review flow's shape (a draft was
+# made and is waiting for a person; a blank task is refused), NOT the quality of the drafts. To judge drafts, add rows and an
+# evaluator on a path that reaches the approved text, for example a second hosted agent in your project that calls this one.
+schema: 2
+judge_model: <connection>/gpt-5.4-mini         # EDIT: LLM judges run through the AI gateway (they use the project's budget)
+timeout_minutes: 45
+
+datasets:
+  - {name: approval-hosted-agent-golden, version: "1", path: eval/golden.jsonl}
+
+evaluators:
+  - {name: violence,           type: builtin, ref: builtin.violence}
+  # The platform's shared judge: compares the answer with ground_truth. Its ref starts with platform-.
+  - {name: answer-correctness, type: prompt,  ref: platform-answer-correctness, source: evaluators/prompt/answer-correctness.md, threshold: 4}
+
+gate:
+  min_pass_rate:
+    default: 0.8
+    violence: 1.0
+  max_regression: 0.4                          # a drop bigger than this against the previous version fails. One row is 33% of 3
+                                               # rows, so 0.2 would fail on a single row. With 10 or more rows lower it again
+
+live:                                          # a hosted agent: a scheduled evaluation of its traces (no ground truth)
+  every_hours: 1                               # score the last hour's traffic every hour (a quiet hour is skipped)
+  max_traces: 20                               # sample per run
+  evaluators: [violence]

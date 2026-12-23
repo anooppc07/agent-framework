@@ -1,0 +1,23 @@
+# The project every template is validated inside (check_platform_templates.py copies it to projects/tpl-fixture).
+# Names are unique so validate's cross-project checks (Foundry project, models connection) never collide with a real
+# project in the agent-deployment checkout. It has NO tools.use on purpose: intermediate/prompt-mcp-tool adds it through its
+# project-additions.yaml, and the platform rejects a tool listed twice.
+name: tpl-fixture
+display_name: Template fixture
+owner: test-team
+foundry:
+  project: tpl-fixture
+
+gateway:
+  path: ai/tpl-fixture
+  rate_limit_per_minute: 60
+  quota_per_day: 1000
+
+docs_file: project.md
+
+models:
+  connection: tpl-fixture-models
+  allowed:
+    - name: gpt-5.4-mini
+      tokens_per_minute: 20000
+      tokens_per_day: 2000000

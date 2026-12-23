@@ -1,0 +1,8 @@
+# NOT copied as a file: merge these lines BY HAND into your projects/<project>/project.yaml.
+# project.yaml also holds your project's other settings, so the template cannot ship a whole one.
+#
+# If your project.yaml already has a `tools:` section with `use:`, add the one line below to that list. Do not add a
+# second `tools:` key, and do not list the same tool twice (the platform refuses both).
+tools:
+  use:
+    - <project>/example-tool               # EDIT: <owner project>/<tool name>, here a tool this project owns

@@ -1,0 +1,37 @@
+# Production-grade prompt agent (no code): an internal HR-policy answerer that refuses off-topic and sensitive requests.
+# The pipeline deploys it to Foundry and publishes it on the AI gateway as an operation of the project's API:
+#   POST <gateway URL>/ai/<project>/production-prompt-agent/openai/v1/responses    (with a bearer token for the gateway's agent app)
+# A change to this folder, merged to main, creates a new version, evaluates it, and only then switches the gateway to it.
+name: production-prompt-agent              # EDIT: the folder name must equal this (lowercase letters, digits, hyphens)
+display_name: HR policy answerer           # EDIT
+description: "Answers employees' questions about HR policy (leave, sick days, working from home, notice) and refuses everything else. Example agent, replace with what yours does."   # EDIT
+owner: <your-team>                         # EDIT: the team that owns the agent and answers for it after go-live
+model: <connection>/gpt-5.4-mini           # EDIT: <your project's models.connection>/<a model in its models.allowed>
+instructions_file: instructions.md
+access: [gateway]                          # explicit: the agent app role agent.<project>.production-prompt-agent decides who may call it.
+                                           # [foundry] uses the caller's Foundry role instead; [gateway, foundry] accepts either
+
+gateway:                                   # EDIT: limits PER CALLER for this agent, whole numbers above zero. Size them to the real load
+  rate_limit_per_minute: 20                # calls a minute one caller may make; above it the gateway answers 429
+  quota_per_day: 300                       # calls a day one caller may make
+
+# What the gateway does with personal data in what callers SEND this agent (platform README, "PII check per agent").
+# redact: each finding becomes a tag such as [THMobile] or [Email] before the agent sees it, so Foundry never stores the value.
+# It checks only the caller's own text. It does not check the agent's answers, tool results or traces.
+# It needs the gateway's agent-pii policy fragment, which the platform team deploys. language_service also needs the
+# environment's Azure AI Language account (ask your platform team); remove that block to run on the regex patterns alone.
+pii:
+  mode: redact                             # off | detect | redact | block. Your decision: see "Personal data" in the README
+  on_unavailable: block                    # block (default): refuse the call if the check is unavailable; allow: pass it on
+  language_service:                        # Azure AI Language: what the regex patterns cannot see
+    language: th                           # EDIT: the language callers mostly write (one per agent), for example th or en
+    min_confidence: 0.8                    # 0 to 1: findings below this are left alone
+    categories: [Email, PhoneNumber, THPopulationIdentificationCode, CreditCardNumber]   # narrow on purpose: Person and Address
+                                           # match ordinary HR questions ("my manager Anan", "the Bangkok office"); add them only
+                                           # if you accept redacting those words
+  regex:                                   # shared Thai patterns (templates/pii-patterns.yaml in agent-deployment)
+    patterns: [THBankAccount, THBankAccountKeyword, THMobile]
+
+docs_file: docs.md
+tests_file: tests.yaml
+evals_file: evals.yaml

@@ -1,0 +1,3 @@
+{"id": "capital-france-0001", "query": "What is the capital of France?", "ground_truth": "Paris.", "tags": ["golden", "synthetic"], "metadata": {"topic": "General", "agent": "observability-hosted-agent"}}
+{"id": "week-days-0001", "query": "How many days are in a week?", "ground_truth": "Seven.", "tags": ["golden", "synthetic"], "metadata": {"topic": "General", "agent": "observability-hosted-agent"}}
+{"id": "cpu-0001", "query": "What does CPU stand for?", "ground_truth": "Central processing unit.", "tags": ["golden", "synthetic"], "metadata": {"topic": "General", "agent": "observability-hosted-agent"}}

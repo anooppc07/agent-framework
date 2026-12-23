@@ -1,0 +1,6 @@
+# Toolbox: the skills agents of this project use. Each skill is served at its default version, so a skill release or
+# rollback reaches the agents without a new toolbox version. A prompt agent sees a new skill version with its next agent version.
+name: example-toolbox                      # EDIT: the file name must equal this (lowercase letters, digits, hyphens)
+description: "Meeting room booking skills for office assistants."   # EDIT
+skills:                                    # skills of THIS project, by folder name
+  - example-skill
