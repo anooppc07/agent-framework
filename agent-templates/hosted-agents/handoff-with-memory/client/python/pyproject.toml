@@ -1,0 +1,9 @@
+[project]
+name = "agent-client"
+version = "0.1.0"
+description = "Calls a deployed agent through the AI gateway."
+requires-python = ">=3.11"
+dependencies = [
+    "openai>=3.76,<4",
+    "azure-identity>=1.25,<2",
+]

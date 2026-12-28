@@ -1,0 +1,37 @@
+# Deployed by agent-deploy and published on the AI gateway:
+#   POST <gateway URL>/ai/<project>/skills-based-agent/openai/v1/responses
+# A change to this folder, merged to main, creates a new version, evaluates it, and only then switches the gateway to it.
+name: skills-based-agent   # EDIT: must equal the folder name (lowercase letters, digits, hyphens).
+# Do not use the words responses or invocations in the name: Foundry's evaluation may not find the agent.
+display_name: Skills-based agent   # EDIT
+description: "Checks requests against shared, versioned rules held in a skill. Example, replace with what yours does."   # EDIT
+owner: <your-team>                         # EDIT: the team that answers for the agent after go-live
+# EDIT: <your project's models.connection>/<a model in its models.allowed>. If the agent has tools, do not use a GPT-6 model: the
+# gateway connection uses Chat Completions, where those models refuse tools. Use for example gpt-5.1 or gpt-5.4-nano.
+model: <connection>/gpt-5.4-mini
+instructions_file: instructions.md
+access: [gateway]                          # callers need the role agent.<project>.skills-based-agent on the gateway's agent app
+toolboxes: [request-rules-toolbox]         # toolboxes/request-rules-toolbox.yaml in this project
+harness: microsoft_copilot_preview         # required for a prompt agent with a toolbox. Preview: see the README
+
+gateway:                                   # EDIT: limits PER CALLER. Size them to the real load
+  rate_limit_per_minute: 20
+  quota_per_day: 300
+
+# Personal data in what callers SEND. redact: each finding becomes a tag such as [THMobile] before the agent sees it.
+# Not checked: the agent's answers, tool results and traces.
+pii:
+  mode: redact                             # off | detect | redact | block
+  on_unavailable: block                    # refuse the call if the check cannot run
+  regex:                                   # shared Thai patterns (templates/pii-patterns.yaml in agent-deployment)
+    patterns: [THBankAccount, THBankAccountKeyword, THMobile]
+  # Turn this on before real customer data. It needs the environment's Azure AI Language account (ask your platform team);
+  # without that account the release smoke test fails.
+  # language_service:
+  #   language: th                         # the language callers mostly write: th or en
+  #   min_confidence: 0.8
+  #   categories: [Email, PhoneNumber, THPopulationIdentificationCode, CreditCardNumber]
+
+docs_file: docs.md
+tests_file: tests.yaml
+evals_file: evals.yaml
