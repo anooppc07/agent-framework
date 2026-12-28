@@ -17,7 +17,7 @@ from azure.identity import DefaultAzureCredential, get_bearer_token_provider
 from openai import APIStatusError, AsyncOpenAI
 
 AGENT_NAME = "skills-based-agent"
-AGENT_KIND = "prompt"          # prompt or hosted: the gateway path differs
+AGENT_KIND = "hosted"          # prompt or hosted: the gateway path differs
 
 
 def setting(name: str, default: str = "") -> str:

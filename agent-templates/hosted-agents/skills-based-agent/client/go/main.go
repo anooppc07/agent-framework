@@ -29,7 +29,7 @@ import (
 
 const (
 	agentName = "skills-based-agent"
-	agentKind = "prompt" // prompt or hosted: the gateway path differs
+	agentKind = "hosted" // prompt or hosted: the gateway path differs
 )
 
 type settings struct {

@@ -10,7 +10,7 @@ Answers from instructions and an approved list of facts. There is no code and no
 
 **Use it when** the answers fit in a page of approved text that changes rarely.
 
-**Choose another when** the answer needs live data (use [tool-calling](../tool-calling-agent)) or shared, versioned rules (use [skills-based](../skills-based-agent)).
+**Choose another when** the answer needs live data (use [tool-calling](../tool-calling-agent)) or shared, versioned rules (use the hosted [skills-based](../../hosted-agents/skills-based-agent)).
 
 ## Controls included
 

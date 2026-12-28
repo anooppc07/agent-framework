@@ -11,7 +11,6 @@ marked `EDIT`, and merge. The `agent-deployment` pipeline tests it, asks for app
 |---|---|
 | Answer from approved instructions and facts | [Instruction-based agent](prompt-agents/instruction-based-agent) |
 | Look up live information or call an API | [Tool-calling agent](prompt-agents/tool-calling-agent) |
-| Follow shared, versioned rules | [Skills-based agent](prompt-agents/skills-based-agent) |
 
 **Hosted agents: your own code in a container.**
 
@@ -19,6 +18,7 @@ marked `EDIT`, and merge. The `agent-deployment` pipeline tests it, asks for app
 |---|---|---|---|
 | Run your own code | [Custom-code agent](hosted-agents/custom-code-agent) | Yes | Yes |
 | Serve both conversations and one-shot jobs | [Responses and Invocations agent](hosted-agents/two-protocol-agent) | Yes | Yes |
+| Follow shared, versioned rules | [Skills-based agent](hosted-agents/skills-based-agent) | Yes | No |
 | Ask other agents | [Agent-to-agent](hosted-agents/agent-to-agent) | Yes | Yes |
 | Wait for a person's decision | [Human approval](hosted-agents/human-approval) | Yes | Yes |
 | Have one agent check another | [Multi-agent workflow](hosted-agents/multi-agent-workflow) | Yes | Yes |
@@ -29,7 +29,7 @@ Not sure? Start with the instruction-based agent. You can move to another templa
 ## Python and Go
 
 - **Prompt agents** have no code, so the agent is the same for both. The `client` folder has a Python and a Go program that call it.
-- **Hosted agents** come in both languages. Copy one of them.
+- **Hosted agents** come in Python, and most of them also in Go. Copy one of them.
 - Both use Microsoft Agent Framework: **1.26 for Python**. For Go it is a separate product, **0.4.0, in public preview**.
 
 ## How it works with the agent-deployment pipeline

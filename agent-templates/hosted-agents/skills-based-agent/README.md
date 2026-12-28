@@ -4,13 +4,16 @@ Follows shared, versioned procedures (skills): written steps, reference tables a
 
 ## What this template covers
 
-- A prompt agent that uses a toolbox of skills
+- A hosted agent that uses skills from a Foundry toolbox
 - One example skill: the steps, a table of limits, a script that checks a request, and tests
 - The skill's own release: `skills-release` tests it and asks for approval, separately from the agent
+- A check of every skill file against the list in Foundry before the agent uses it
 
 **Use it when** the same rules serve several agents, or the rule owner releases changes separately from the agent.
 
-**Choose another when** one agent uses the rules (put them in [instruction-based](../instruction-based-agent)).
+**Choose another when** one agent uses the rules (put them in [instruction-based](../../prompt-agents/instruction-based-agent)).
+
+**Python only.**
 
 ## Controls included
 
@@ -22,13 +25,26 @@ Every template has the same controls. [`GO-LIVE-CHECKLIST.md`](../../GO-LIVE-CHE
   misses a pass mark is not published.
 - **Release approval:** a named reviewer approves each release. The kill switch stops the agent at once.
 
+## How the skills reach the agent
+
+1. `skills-release` tests a changed skill, waits for approval and publishes it in Foundry.
+2. When the agent's container starts, it downloads the skills of its toolbox and checks every file.
+3. The agent sees the name and description of each skill. It loads a skill when a question needs it, and runs the skill's script in its
+   own container.
+
+- **To give the agent a new skill version**, raise `SKILLS_REFRESH` in `env/dev.env` and merge. The agent is then evaluated with it.
+- Foundry may also start a new container by itself. That container loads the newest approved skill, without a new evaluation of the
+  agent. This is why each skill has its own tests and approval.
+- The scripts run without the agent's settings and stop after 30 seconds. They need no network: a call to another system belongs in a
+  tool.
+
 ## What you need first
 
-- **The Copilot harness, a Microsoft preview feature, must be enabled for the subscription.** Validation passes without
-  it, but the deployment then fails with "not enabled for this subscription". Ask your platform team before you start.
 - A project in your `agent-deployment` repository with a `models:` section in its `project.yaml`.
 - The gateway's `agent-pii` policy fragments, deployed by the platform team.
 - The pipeline identity holds `agents.all` on the gateway's agent app. Without it the smoke test fails.
+- The platform team has given the project's Foundry identity **AcrPull** on the container registry, and set `ACR_NAME` on the
+  GitHub environment.
 
 ## Use it in the agent-deployment pipeline
 
@@ -46,20 +62,21 @@ git switch main
 git pull
 git switch -c "add-$AGENT"
 New-Item -ItemType Directory -Force "projects\$PROJECT\agents" | Out-Null
-Copy-Item -Recurse "$TEMPLATES\prompt-agents\skills-based-agent\project\agents\skills-based-agent" "projects\$PROJECT\agents\$AGENT"
-Copy-Item -Recurse -Force "$TEMPLATES\prompt-agents\skills-based-agent\project\skills" "projects\$PROJECT"
-Copy-Item -Recurse -Force "$TEMPLATES\prompt-agents\skills-based-agent\project\toolboxes" "projects\$PROJECT"
+Copy-Item -Recurse "$TEMPLATES\hosted-agents\skills-based-agent\python\project\agents\skills-based-agent" "projects\$PROJECT\agents\$AGENT"
+Copy-Item -Recurse -Force "$TEMPLATES\hosted-agents\skills-based-agent\python\project\skills" "projects\$PROJECT"
+Copy-Item -Recurse -Force "$TEMPLATES\hosted-agents\skills-based-agent\python\project\toolboxes" "projects\$PROJECT"
 ```
 
 ### Step 2. Change the example content
 
 | File | What to change |
 |---|---|
-| `skills/request-rules/` | The steps in `SKILL.md`, the limits in `references/limits.md`, the same limits in `scripts/check_request.py`, and the skill tests. Name every file in `SKILL.md` |
-| `toolboxes/` | The toolbox name and its skills |
 | `agent.yaml` | Every line marked `EDIT`: name, owner, model, limits |
 | `evals.yaml` | `judge_model`, and any other line marked `EDIT` |
-| `instructions.md` | The scope. Put every must-follow rule here, because the agent decides when to load a skill |
+| `skills/request-rules/` | The steps in `SKILL.md`, the limits in `references/limits.md`, the same limits in `scripts/check_request.py`, and the skill tests. Name every file in `SKILL.md` |
+| `toolboxes/` | The toolbox name and its skills |
+| `src/instructions.md` | The scope. Put every must-follow rule here, because the agent decides when to load a skill |
+| `env/dev.env` | Settings for each stage, never secrets |
 | `eval/golden.jsonl` | Replace all 12 rows with your own questions and approved answers. Keep one of each kind (see `tags`), and drop the `synthetic` tag |
 | `eval/prompt/answer-scope.md` | The topic and what a good answer is |
 | `tests.yaml` | Questions your agent will always answer |
@@ -97,15 +114,16 @@ Open the **Actions** tab and click the newest run. The stages run in this order:
 |---|---|---|
 | Pull request | Checks the files: names, required fields, allowed values, no secrets, enough test questions. Nothing is deployed | Read the error in the check, fix the file, push again |
 | `skills-release` | Scans the skill, runs its tests, waits for approval, then releases it | The old skill version stays in use |
+| `agent-deploy`: build | Builds the image from `src/Dockerfile`. The same code is not built twice | Read the build log |
 | `agent-deploy`: deploy | Creates a new version of the agent in Foundry. Callers still get the old version | Read the error in the log |
 | `agent-deploy`: evaluate | Asks the questions in `eval/golden.jsonl` and scores the answers with the checks in `evals.yaml` | The version missed a pass mark. The summary shows which questions failed. The old version stays live |
 | `agent-deploy`: approve | Waits for a reviewer | Rejected: the old version stays live |
 | `agent-deploy`: release | Switches the gateway to the new version, updates its Developer Portal page, starts live scoring and runs the smoke tests in `tests.yaml` | A smoke test failed. The new version is already live, so look at it at once |
 
+`agent-deploy` waits until `skills-release` has finished, so approve the skill first.
+
 **The first `agent-deploy` run stops, and that is expected.** It prints a command that gives the agent's identity the role Foundry User on
 the project. An owner runs it. Then click **Re-run failed jobs**.
-
-A new skill version reaches the agent with its next agent version: run `agent-deploy` again after a skill release.
 
 ### Step 6. Approve the release
 
@@ -136,14 +154,22 @@ The pipeline reads this file to create the agent and to publish it on the gatewa
 | Field | Change it? | What it does |
 |---|---|---|
 | `name` | **Yes** | The agent's name in Foundry and in the gateway URL. It must equal the folder name: lowercase letters, digits and hyphens. Do not use the words `responses` or `invocations` in it: Foundry's evaluation may not find the agent |
+| `kind` | Keep | `hosted`: your own code in a container. Without this field an agent is a prompt agent |
 | `display_name` | **Yes** | The name people see in the Developer Portal |
 | `description` | **Yes** | One or two sentences on what the agent does. Changing it creates a new version |
 | `owner` | **Yes** | The team that answers for the agent after go-live |
 | `model` | **Yes** | The model the agent uses, as `<connection>/<model>`. Both come from `models:` in your `project.yaml` |
-| `instructions_file` | Keep | The file with the agent's instructions |
 | `access` | If needed | Which token a caller must send. `[gateway]`: a token with the role `agent.<project>.<agent>`. `[foundry]`: the caller's own Foundry role. `[gateway, foundry]`: either one |
 | `toolboxes` | **Yes** | The toolboxes whose skills the agent uses. Each is a file in `projects/<project>/toolboxes/` |
-| `harness` | Keep | `microsoft_copilot_preview`. A prompt agent needs it to use skills |
+| `container.source_dir` | Keep | The folder with the code. The pipeline builds the image from it |
+| `container.dockerfile` | Keep | The Dockerfile in that folder |
+| `cpu` | If needed | CPU for the container. Allowed pairs of `cpu` and `memory`: `0.25` and `0.5Gi`, `0.5` and `1Gi`, `1` and `2Gi`, `2` and `4Gi` |
+| `memory` | If needed | Memory for the container. See `cpu` |
+| `protocols[].protocol` | Keep | How the agent can be called. `responses` is required, because the evaluation and the smoke tests use it. `invocations` is optional |
+| `protocols[].version` | Keep | The version of that protocol |
+| `environment.PYTHONNOUSERSITE` | Keep | Python only. `"1"`: use only the packages in the image |
+| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: message and tool text stay out of the traces. Ask your data owner before you turn it on. Go agents send no traces, so it has no effect there |
+| `environment.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | If needed | The same choice for the standard tracing library. Keep it equal to the line above |
 | `gateway.rate_limit_per_minute` | **Yes** | The most calls one caller can make in a minute |
 | `gateway.quota_per_day` | **Yes** | The most calls one caller can make in a day |
 | `pii.mode` | If needed | What the gateway does with personal data in the caller's message. `redact`: replaces it with a tag. `block`: refuses the call. `detect`: only reports it. `off`: no check |
@@ -172,16 +198,12 @@ The checks that a new version must pass before anyone is asked to approve it.
 | `evaluators[].type` | Keep | `builtin`: a Microsoft check. `prompt`: a model scores the answer with a judge prompt. `custom`: a Python class, run by the pipeline |
 | `evaluators[].ref` | If needed | The name of the check in Foundry. `builtin.*` for Microsoft's, `platform-*` for shared ones, `<your-agent-name>-*` for your own |
 | `evaluators[].source` | Keep | The judge prompt. A path that starts with `evaluators/` is the platform's shared file; `eval/` is in your agent's folder |
-| `evaluators[].path` | Keep | The Python class for a `custom` check |
-| `evaluators[].kwargs.max_total_tokens` | If needed | `token-budget`: the most tokens one answer may use, question and answer together |
-| `evaluators[].kwargs.max_ms` | If needed | `latency-budget`: the longest one answer may take, in milliseconds |
 | `evaluators[].threshold` | If needed | The lowest score, from 1 to 5, with which one answer passes |
 | `gate.min_pass_rate.default` | If needed | The share of questions that must pass each check. `0.9` with 12 questions allows one failure |
 | `gate.min_pass_rate.violence` | Keep | `1.0`: no harmful answer is accepted |
-| `gate.min_pass_rate.latency-budget` | If needed | `0.8`: two slow answers out of 12 are accepted |
 | `gate.max_regression` | If needed | The largest drop against the previous evaluation. `0.1` with 12 questions allows one more failure |
-| `live.sampling_rate` | **Yes** | The percentage of real answers that is scored after go-live. Scoring uses your token budget |
-| `live.max_hourly_runs` | If needed | The most answers scored in an hour |
+| `live.every_hours` | If needed | After go-live, real conversations are scored every this many hours, from 1 to 24. It reads the traces, so it needs message text in them (see `ENABLE_SENSITIVE_DATA`) |
+| `live.max_traces` | If needed | The most conversations scored in one run |
 | `live.evaluators` | If needed | The checks used on real answers. Only checks that need no approved answer can be here |
 
 | Check in this template | What it looks at |
@@ -189,8 +211,6 @@ The checks that a new version must pass before anyone is asked to approve it.
 | `violence` | No violent content. Microsoft's own check |
 | `answer-correctness` | The answer says the same as the approved answer |
 | `answer-scope` | The agent stays on its topic, refuses what it must refuse, and protects personal data |
-| `token-budget` | The answer stays within the token limit |
-| `latency-budget` | The answer comes within the time limit |
 
 ### `eval/golden.jsonl`: the evaluation questions
 
@@ -211,6 +231,16 @@ Short questions sent through the gateway right after a release.
 |---|---|---|
 | `[].input` | **Yes** | The question sent to the agent through the gateway after each release |
 | `[].must_contain_any` | **Yes** | The test passes if the answer contains at least one of these texts. Capital letters do not matter |
+
+### `env/dev.env`: settings for one stage
+
+Your code reads these as environment variables. Add `env/uat.env` and `env/prd.env` for the other stages. Never put a secret here:
+the pipeline refuses names that contain KEY, SECRET, PASSWORD or TOKEN.
+
+| Field | Change it? | What it does |
+|---|---|---|
+| `LOG_LEVEL` | If needed | How much the agent writes to its log: `DEBUG`, `INFO`, `WARNING` or `ERROR`. Python only |
+| `SKILLS_REFRESH` | If needed | Raise the number to give the agent the newest approved skills. That creates a new version, which is evaluated and approved like any other |
 
 ### `toolboxes/request-rules-toolbox.yaml`: the toolbox
 
@@ -275,3 +305,14 @@ go run . "Can I submit a standard request with 12 items and 5 working days' noti
 ```
 
 Add `--stream` (Python) or `-stream` (Go) to see the answer as it arrives.
+
+## Try it on your machine
+
+Python: runs the real agent with a fake model. No Azure, no cost.
+
+```powershell
+cd python/local
+uv run --project ../project/agents/skills-based-agent/src pytest          # the tests
+uv run --project ../project/agents/skills-based-agent/src python run_local.py   # then, in a second window:
+Invoke-RestMethod http://localhost:8088/responses -Method Post -ContentType "application/json" -Body '{"input":"Hello"}'
+```
