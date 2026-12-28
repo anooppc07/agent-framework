@@ -5,7 +5,7 @@
 #   * the agent identity gets the built-in data-plane role on THIS database only (README, first run);
 #   * container TTLs are on, because an item-level "ttl" is ignored when the container's TTL is off.
 #
-# NOT yet applied anywhere. Run `terraform init`, `terraform validate` and `terraform plan`, and read the plan first.
+# Run `terraform init`, `terraform validate` and `terraform plan`, and read the plan first.
 
 terraform {
   required_version = ">= 1.5.0"
