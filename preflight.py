@@ -8,9 +8,8 @@ Needs Python 3, and the gh and az command lines signed in (gh auth login, az log
   2 Agent app role        the pipeline identity holds agents.all on the gateway's agent app
   3 Registry pull         hosted agents: the registry exists and the Foundry project's identity holds AcrPull on it
   4 Models                model and judge_model are <connection>/<model> from project.yaml models.allowed; no <placeholder> left
-  5 Evaluator deployment  code_evaluator_deployment (else the judge) is a deployment in the agents Foundry account
-  6 Token budget          your tokens_per_minute shares fit what other projects leave of each model's capacity
-  7 Foundry User          the Foundry project's identity holds Foundry User on its project (live evaluation needs it)
+  5 Token budget          your tokens_per_minute shares fit what other projects leave of each model's capacity
+  6 Foundry User          the Foundry project's identity holds Foundry User on its project (live evaluation needs it)
 
 Each check prints PASS, FAIL or SKIP (could not be checked); FAIL adds the fix or who must act. Exit code 1 if any FAIL.
 
@@ -101,8 +100,7 @@ def load_agent(d):
     ev = read(d / ef) if ef else ""
     return {"name": top(t, "name") or d.name, "model": top(t, "model"), "has_evals": bool(ev),
             "hosted": top(t, "kind") == "hosted" and bool(re.search(r"(?m)^container:", t)),   # image built in the registry
-            "judge": top(ev, "judge_model"), "code_dep": top(ev, "code_evaluator_deployment"),
-            "code_ev": bool(re.search(r"type:[ \t]*(code|custom)\b", ev)),   # these run through the code evaluator deployment
+            "judge": top(ev, "judge_model"),
             "placeholders": sorted(set(re.findall(r"<[A-Za-z][^<>\s]*>", t + ev)))}
 
 def agent_dirs(path):
@@ -203,24 +201,6 @@ def check_models(c):
         return "FAIL", "; ".join(bad), "edit agent.yaml and evals.yaml (owner, model, judge_model), or ask the platform team to add the model to project.yaml models.allowed"
     return "PASS", f"{len(c.agents)} agent(s): model and judge_model use {c.proj['connection']}/<allowed model>", ""
 
-def check_eval_deployment(c):
-    todo = [a for a in c.agents if a["code_dep"] or (a["has_evals"] and a["code_ev"])]
-    if not todo:
-        return "SKIP", "no agent sets code_evaluator_deployment or has code evaluators", ""
-    acct = v(c, "FOUNDRY_ACCOUNT")
-    have = sorted(d["name"] for d in az("cognitiveservices", "account", "deployment", "list", "-g", v(c, "FOUNDRY_RESOURCE_GROUP"), "-n", acct, "--subscription", v(c, "FOUNDRY_SUBSCRIPTION_ID")))
-    out, bad = [], []
-    for a in todo:
-        name = a["code_dep"] or judge_of(c, a)
-        src = "code_evaluator_deployment" if a["code_dep"] else "not set, so the judge_model is used"
-        out.append(f"{a['name']} uses '{name}' ({src})")
-        if "<" not in name and name not in have:
-            bad.append(f"{out[-1]}: no such deployment in {acct}")
-    if bad:
-        return "FAIL", "; ".join(bad) + f". {acct} has: {', '.join(have) or 'no deployments'}", \
-            "the platform team creates that deployment in the agents account, or set code_evaluator_deployment in evals.yaml to one that exists (else evaluation fails: model resource is not found)"
-    return "PASS", "; ".join(out) + f"; found in {acct}", ""
-
 def check_budget(c):
     need(c, agents=False)
     sub = c.vars.get("APIM_SUBSCRIPTION_ID") or v(c, "AZURE_SUBSCRIPTION_ID")
@@ -259,7 +239,7 @@ def check_foundry_user(c):
         f'the platform team runs: az role assignment create --assignee-object-id {pr[1]} --assignee-principal-type ServicePrincipal --role "Foundry User" --scope {pr[0]}'
 
 CHECKS = [("GitHub variables", check_vars), ("Agent app role", check_app_role), ("Registry pull", check_registry), ("Models", check_models),
-          ("Evaluator deployment", check_eval_deployment), ("Token budget", check_budget), ("Foundry User", check_foundry_user)]
+          ("Token budget", check_budget), ("Foundry User", check_foundry_user)]
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
