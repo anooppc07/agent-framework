@@ -1,8 +1,0 @@
-# Smoke tests: sent through the gateway by the LAST pipeline step, after the gateway has switched to the new version.
-# The answer must contain one of must_contain_any (the check also requires a non-blank input and a non-empty list).
-# The evaluation gate does not read this file. At least one is required. Write tests the agent will pass.
-#
-# The smoke test reads only `message` items from the response. A new task to this agent returns a message ("PREVIEW: ...")
-# followed by the pending review, so the test looks for the word PREVIEW. It does not answer the review.
-- input: "Write a two-line welcome note for a new team member."
-  must_contain_any: ["PREVIEW"]

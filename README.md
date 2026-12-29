@@ -1,50 +1,59 @@
 # Agent templates
 
-Starter agents for the SCBX AI platform. Each template is a complete, working agent folder. You copy it into your
-project, change a few fields, and merge. The platform's `agent-deployment` pipeline then validates it, evaluates it,
-asks a reviewer for approval and publishes it behind the AI Gateway.
+Nine starter agents for the SCBX AI platform. Pick one by what it must **do**, copy its folder into your project, change the lines
+marked `EDIT`, and merge. The `agent-deployment` pipeline tests it, asks for approval and publishes it on the AI gateway.
 
-The templates exist so that a new agent starts from something that already follows the platform's rules, instead of
-from a blank folder. Each one comes with its instructions or code, an agent definition, smoke tests, and an evaluation
-gate with example questions. You replace the examples with your own.
+## Pick a template
 
-## What is in this repository
+**Prompt agents: no code. Foundry runs them.**
 
-| Folder | What it holds |
+| Your agent must | Template |
 |---|---|
-| [`Python/PromptAgent/`](Python/PromptAgent) | **Prompt agents**: instructions and a model, no code to run. Foundry runs the agent. |
-| [`Python/HostedAgent/`](Python/HostedAgent) | **Hosted agents**: your own Python code, running as a container. |
-| [`Rust/PromptAgent/`](Rust/PromptAgent) | The same prompt agents, each with a small Rust program that calls the deployed agent. |
-| [`_shared/`](_shared) | Helpers for the maintainers' own checks. You do not copy it. |
+| Answer from approved instructions and facts | [Instruction-based agent](prompt-agents/instruction-based-agent) |
+| Look up live information or call an API | [Tool-calling agent](prompt-agents/tool-calling-agent) |
 
-Within each type, the templates come in three levels:
+**Hosted agents: your own code in a container.**
 
-| Level | What it is |
-|---|---|
-| `novice` | The smallest agent of its type. Start here. |
-| `intermediate` | The novice agent plus one capability: a tool, a toolbox of skills, tracing, calling another agent, or human approval. |
-| `expert` | Production-grade or with several moving parts: a prompt agent set up for go-live, multi-agent workflows, state kept in a database. |
+| Your agent must | Template | Python | Go |
+|---|---|---|---|
+| Run your own code | [Custom-code agent](hosted-agents/custom-code-agent) | Yes | Yes |
+| Serve both conversations and one-shot jobs | [Responses and Invocations agent](hosted-agents/two-protocol-agent) | Yes | Yes |
+| Follow shared, versioned rules | [Skills-based agent](hosted-agents/skills-based-agent) | Yes | No |
+| Ask other agents | [Agent-to-agent](hosted-agents/agent-to-agent) | Yes | Yes |
+| Wait for a person's decision | [Human approval](hosted-agents/human-approval) | Yes | Yes |
+| Have one agent check another | [Multi-agent workflow](hosted-agents/multi-agent-workflow) | Yes | Yes |
+| Pass a long conversation between specialists | [Handoff with memory](hosted-agents/handoff-with-memory) | Yes | No |
 
-## Which one do I start from?
+Not sure? Start with the instruction-based agent. You can move to another template later.
 
-- Instructions and a model are enough: [`Python/PromptAgent/novice/basic`](Python/PromptAgent/novice/basic).
-- You need your own code, tools, or state: [`Python/HostedAgent/novice/basic`](Python/HostedAgent/novice/basic).
-- The code that will call the agent is written in Rust: the matching template under [`Rust/PromptAgent/`](Rust/PromptAgent).
+## Python and Go
 
-Every template folder has its own `README.md`: when to choose it, what to edit, and how to run it. The
-[guide](GUIDE.md) covers what all templates share: the five steps from copy to a live agent, how to call it through the
-gateway, and how personal data is handled.
+- **Prompt agents** have no code, so the agent is the same for both. The `client` folder has a Python and a Go program that call it.
+- **Hosted agents** come in Python, and most of them also in Go. Copy one of them.
+- Both use Microsoft Agent Framework: **1.26 for Python**. For Go it is a separate product, **0.4.0, in public preview**.
 
-## What a template contains
+## How it works with the agent-deployment pipeline
 
-```
-<template>/
-  README.md     the quick guide for that template
-  project/      what you copy into your agent-deployment repository
-  local/        optional: try it on your machine (not copied)
-```
+1. Copy the template's `project` content into `projects/<project>/` in your `agent-deployment` repository.
+2. Replace the example content. Every line to change is marked `EDIT`.
+3. Open a pull request. The pipeline checks the files.
+4. Merge. The pipeline deploys a new version to dev and evaluates it. Callers do not see it yet.
+5. A reviewer reads the scores and approves. The gateway switches to the new version.
+6. Give the callers their role.
 
-## What these templates do not do
+Each template's README shows these steps in detail.
 
-They do not deploy anything by themselves. Nothing here changes the platform, and a template is not approval to
-deploy: your own project, models, access roles and reviewers still apply.
+## In every template
+
+- `README.md`: what the template covers, how to use it in the pipeline step by step, every field in its YAML files, and how to call the agent.
+- `project/`: what you copy into `agent-deployment`.
+- `client/`: a program that calls the agent.
+- The same controls: access by role, personal data redacted, 12 test questions with strict pass marks, instructions that resist
+  misuse, limits per caller, and approval before release.
+
+The example content is an internal service guide. It is there to show the shape. **Replace all of it.**
+
+## Before you merge, and before you go live
+
+1. `python preflight.py --help` shows how to check the platform setup from your machine. It only reads.
+2. [`GO-LIVE-CHECKLIST.md`](GO-LIVE-CHECKLIST.md) lists what your team decides before real users.

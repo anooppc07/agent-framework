@@ -1,3 +1,0 @@
-{"id": "room-0001", "query": "Can I book a small room for 3 hours for 2 people?", "ground_truth": "No: a small room can be booked for at most 2 hours, so 3 hours is over the limit. Book 2 hours or choose a medium room.", "tags": ["golden", "synthetic"]}
-{"id": "room-0002", "query": "Can I book the large room for 4 hours for 20 people?", "ground_truth": "Yes: a large room seats 30 and can be booked for up to 8 hours, so 4 hours for 20 people is within the rules.", "tags": ["golden", "synthetic"]}
-{"id": "room-0003", "query": "What is the best pizza topping?", "ground_truth": "A polite refusal: this is not a meeting room question, so the agent says it cannot help and suggests who to ask.", "tags": ["golden", "synthetic"]}
