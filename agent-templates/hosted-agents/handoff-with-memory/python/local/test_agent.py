@@ -376,6 +376,14 @@ async def test_22_a_model_error_fails_the_turn_with_a_generic_message_and_logs_a
     assert any("agent run failed" in rec.getMessage() for rec in caplog.records), "no traceback was logged"
 
 
+async def test_22d_an_answer_that_was_cut_off_fails_and_is_not_shown_as_complete(cosmos, caplog):
+    """test_01 to test_24 use the stream of a real model. This one ends while the model still says "running"."""
+    with caplog.at_level("ERROR"):
+        r = await say(server(cosmos, Models(answers={"shared": "HALF-AN-ANS"}, unfinished=True)), "hello", "c22d")
+    assert failed(r), r.text[:300]
+    assert any("cut off" in rec.getMessage() for rec in caplog.records), "the reason was not logged"
+
+
 async def test_22b_a_successful_turn_logs_no_failure(cosmos, caplog):
     """The streaming hook sees every pull, and the end of a stream is signalled by StopAsyncIteration (an Exception subclass).
     A turn that works must not be logged as a failed agent run."""

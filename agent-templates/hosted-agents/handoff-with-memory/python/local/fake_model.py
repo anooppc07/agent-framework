@@ -14,10 +14,10 @@ def _text(m):
 
 
 class Models:
-    def __init__(self, answers=None, errors=None, delays=None, real_shape=0, unfinished=False, tagged_text=None):
+    def __init__(self, answers=None, errors=None, delays=None, real_shape=2, unfinished=False, tagged_text=None):
         # real_shape = how many EMPTY updates tagged with a continuation_token open each streamed answer, as a real model's
         # stream does (2 of them, then untagged text, then finish_reason=stop).
-        # 0 keeps the old one-update stream. unfinished=True cuts a real-shaped stream off while its last update is STILL tagged.
+        # 2 is the default, because an agent can pass with 0 (one plain update) and fail with every real model. unfinished=True cuts a real-shaped stream off while its last update is STILL tagged.
         # tagged_text: None = the text rides on an untagged update (what a real model does). "then_untagged" = the text rides on a
         # TAGGED update and an untagged text update follows it. "cut" = the text rides on a tagged update and the stream ends.
         self.tagged_text = tagged_text
