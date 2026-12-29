@@ -112,7 +112,9 @@ async def test_each_decision_is_logged_without_text_whatever_the_log_level(caplo
     await decide(host, fourth, action="revise", feedback=" ")
     lines = [r.getMessage() for r in caplog.records if r.name == "agent.decisions"]
     assert all(line.startswith("review decision at=20") for line in lines)
-    assert [line.split(" ", 3)[3] for line in lines] == [
+    traces = [line.rpartition(" trace_id=")[2] for line in lines]
+    assert all(len(t) == 32 and int(t, 16) for t in traces) and len(set(traces)) == 4      # a real trace, one for each decision
+    assert [line.rpartition(" trace_id=")[0].split(" ", 3)[3] for line in lines] == [
         f"call_id={first} action=revise outcome=revision_requested round=1",
         f"call_id={second} action=approve outcome=approved round=2",
         f"call_id={third} action=reject outcome=rejected round=1",

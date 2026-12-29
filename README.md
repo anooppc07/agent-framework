@@ -1,6 +1,6 @@
 # Agent templates
 
-Nine starter agents for the SCBX AI platform. Pick one by what it must **do**, copy its folder into your project, change the lines
+Ten starter agents for the SCBX AI platform. Pick one by what it must **do**, copy its folder into your project, change the lines
 marked `EDIT`, and merge. The `agent-deployment` pipeline tests it, asks for approval and publishes it on the AI gateway.
 
 ## Pick a template
@@ -18,6 +18,7 @@ marked `EDIT`, and merge. The `agent-deployment` pipeline tests it, asks for app
 |---|---|---|---|
 | Run your own code | [Custom-code agent](hosted-agents/custom-code-agent) | Yes | Yes |
 | Serve both conversations and one-shot jobs | [Responses and Invocations agent](hosted-agents/two-protocol-agent) | Yes | Yes |
+| Leave a record of each run for monitoring and audit | [Observability agent](hosted-agents/observability) | Yes | No |
 | Follow shared, versioned rules | [Skills-based agent](hosted-agents/skills-based-agent) | Yes | No |
 | Ask other agents | [Agent-to-agent](hosted-agents/agent-to-agent) | Yes | Yes |
 | Wait for a person's decision | [Human approval](hosted-agents/human-approval) | Yes | Yes |

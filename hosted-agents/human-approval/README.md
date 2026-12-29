@@ -50,7 +50,7 @@ Every template has the same controls. [`GO-LIVE-CHECKLIST.md`](../../GO-LIVE-CHE
 
 The agent writes one line to its log for each decision:
 
-`review decision at=2026-01-08T09:30:00+00:00 call_id=<id> action=approve outcome=approved round=1`
+`review decision at=2026-01-08T09:30:00+00:00 call_id=<id> action=approve outcome=approved round=1 trace_id=<id>`
 
 | Field | Meaning |
 |---|---|
@@ -59,6 +59,7 @@ The agent writes one line to its log for each decision:
 | `action` | What the reviewer sent: `approve`, `revise` or `reject` |
 | `outcome` | What the agent did: `approved`, `revision_requested` or `rejected`. An empty `revise`, or one after five revisions, is `rejected` |
 | `round` | Which draft it was: 1 is the first |
+| `trace_id` | Python only. The trace of this step in Application Insights |
 
 - The task, the draft and the feedback are never in it. `LOG_LEVEL` does not turn it off.
 - **It does not say who decided.** The agent cannot check that. Your application must record the reviewer with the same `call_id`.
