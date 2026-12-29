@@ -18,7 +18,7 @@ One agent that can be called in two ways: **Responses** for a conversation, and 
 |---|---|---|
 | Agent Framework | 1.26 | 0.4.0, **public preview** |
 | Foundry server | Microsoft's own hosting package | `src/foundryhost/`: our own code, because Microsoft has none for Go yet |
-| Conversation | Foundry's store | Files in the agent's Foundry session, for 30 days, the last 60 messages |
+| Conversation | Foundry's store | Files in the agent's Foundry session, for 30 days, the last 60 messages. Answers to background calls, such as the evaluation's: Foundry's store |
 | Traces | Yes, without message text | No traces. Logs only |
 
 Choose Python unless your team works in Go. Copy **one** of the two, not both.
