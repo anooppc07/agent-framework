@@ -239,7 +239,7 @@ the pipeline refuses names that contain KEY, SECRET, PASSWORD or TOKEN.
 
 | Field | Change it? | What it does |
 |---|---|---|
-| `LOG_LEVEL` | If needed | How much the agent writes to its log: `DEBUG`, `INFO`, `WARNING` or `ERROR`. Python only |
+| `LOG_LEVEL` | Keep | Leave it at `INFO`. Other values do not change what a running agent logs: Microsoft's hosting package for Python sets the level to `INFO` when it starts, and the Go agents always log at `INFO` |
 | `SKILLS_REFRESH` | If needed | Raise the number to give the agent the newest approved skills. That creates a new version, which is evaluated and approved like any other |
 
 ### `toolboxes/request-rules-toolbox.yaml`: the toolbox

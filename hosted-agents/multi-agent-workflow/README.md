@@ -226,7 +226,7 @@ the pipeline refuses names that contain KEY, SECRET, PASSWORD or TOKEN.
 
 | Field | Change it? | What it does |
 |---|---|---|
-| `LOG_LEVEL` | If needed | How much the agent writes to its log: `DEBUG`, `INFO`, `WARNING` or `ERROR`. Python only |
+| `LOG_LEVEL` | Keep | Leave it at `INFO`. Other values do not change what a running agent logs: Microsoft's hosting package for Python sets the level to `INFO` when it starts, and the Go agents always log at `INFO` |
 | `ORCHESTRATION_PATTERN` | If needed | Python only. `sequential`: the caller sees the checked answer. `group-chat`: the caller sees every turn |
 
 ### `project.yaml`: what the template needs from it

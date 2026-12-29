@@ -258,7 +258,7 @@ the pipeline refuses names that contain KEY, SECRET, PASSWORD or TOKEN.
 | `VAULT_URL` | **Yes** | The address of your Key Vault |
 | `PEPPER_NAME` | If needed | The **name** of the Key Vault secret that hides user and conversation ids. Never put its value here |
 | `TENANT_ID` | **Yes** | One fixed value for your company. Do not change it later: stored conversations could not be found |
-| `LOG_LEVEL` | If needed | How much the agent writes to its log: `DEBUG`, `INFO`, `WARNING` or `ERROR`. Python only |
+| `LOG_LEVEL` | Keep | Leave it at `INFO`. Other values do not change what a running agent logs: Microsoft's hosting package for Python sets the level to `INFO` when it starts, and the Go agents always log at `INFO` |
 
 ### `src/config/policy.yaml`: who may see which fact
 
