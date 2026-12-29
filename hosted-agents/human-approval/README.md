@@ -46,6 +46,26 @@ Every template has the same controls. [`GO-LIVE-CHECKLIST.md`](../../GO-LIVE-CHE
   must check who the reviewer is, or start the task in ServiceNow and approve it there.
 - The evaluation gate checks that every task waits for a person. It does not judge the draft.
 
+## The decision log
+
+The agent writes one line to its log for each decision:
+
+`review decision at=2026-01-08T09:30:00+00:00 call_id=<id> action=approve outcome=approved round=1`
+
+| Field | Meaning |
+|---|---|
+| `at` | When the agent received the decision, in UTC |
+| `call_id` | The `call_id` your application answered |
+| `action` | What the reviewer sent: `approve`, `revise` or `reject` |
+| `outcome` | What the agent did: `approved`, `revision_requested` or `rejected`. An empty `revise`, or one after five revisions, is `rejected` |
+| `round` | Which draft it was: 1 is the first |
+
+- The task, the draft and the feedback are never in it. `LOG_LEVEL` does not turn it off.
+- **It does not say who decided.** The agent cannot check that. Your application must record the reviewer with the same `call_id`.
+- A refused decision, such as one sent twice, is not logged. If the model fails during a revision, the reviewer sends it again and
+  there are two lines.
+- It goes where the container's logs go. How long they are kept is the platform team's setting, so do not use it as your only record.
+
 ## What you need first
 
 - A project in your `agent-deployment` repository with a `models:` section in its `project.yaml`.
