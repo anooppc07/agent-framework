@@ -93,3 +93,14 @@ async def test_a_model_error_does_not_leak_to_the_caller():
     conversation = await post(host, "/responses", json={"input": "hello"})
     assert plain.status_code == 502 and events(stream)[-1]["type"] == "error" and conversation.json()["status"] == "failed"
     assert "private-endpoint" not in plain.text + stream.text + conversation.text
+
+
+@pytest.mark.asyncio
+async def test_each_run_of_either_protocol_leaves_one_record_without_text(caplog):
+    host = main.build_server(Models(answers={"agent": "SECRET-ANSWER"}).client)
+    first = await post(host, "/responses", json={"input": "SECRET-QUESTION"})
+    second = await post(host, "/invocations", json={"input": "SECRET-QUESTION"})
+    records = [r for r in caplog.records if r.name == "agent.records"]
+    assert [r.outcome for r in records] == ["completed", "completed"]
+    assert [r.run_id for r in records] == [first.json()["id"], second.headers["x-agent-invocation-id"]]
+    assert "SECRET" not in str([vars(r) for r in records])

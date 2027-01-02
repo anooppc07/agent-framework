@@ -19,7 +19,7 @@ Writes a draft and waits. A person approves it, asks for a revision, or rejects 
 | Agent Framework | 1.26 | 0.4.0, **public preview** |
 | Foundry server | Microsoft's own hosting package | `src/foundryhost/`: our own code, because Microsoft has none for Go yet |
 | Conversation | Foundry's store | Files in the agent's Foundry session, for 30 days, the last 60 messages. Answers to background calls, such as the evaluation's: Foundry's store |
-| Traces | Yes, without message text | No traces. Logs only |
+| Traces and the run record | Sent by Microsoft's packages | Sent by `src/foundryhost/insights.go`: our own code, because Microsoft has no Application Insights exporter for Go |
 
 Choose Python unless your team works in Go. Copy **one** of the two, not both.
 
@@ -48,24 +48,30 @@ Every template has the same controls. [`GO-LIVE-CHECKLIST.md`](../../GO-LIVE-CHE
 
 ## The decision log
 
-The agent writes one line to its log for each decision:
-
-`review decision at=2026-01-08T09:30:00+00:00 call_id=<id> action=approve outcome=approved round=1 trace_id=<id>`
+The agent writes one record for each decision to Application Insights, table `customEvents`, name `agent.decision`. It goes to
+monitoring and audit in the same way as the [run record](../observability). The container's log has the same line. An `approve` or a
+`reject` calls no model, so this is the only record of that step.
 
 | Field | Meaning |
 |---|---|
-| `at` | When the agent received the decision, in UTC |
 | `call_id` | The `call_id` your application answered |
 | `action` | What the reviewer sent: `approve`, `revise` or `reject` |
 | `outcome` | What the agent did: `approved`, `revision_requested` or `rejected`. An empty `revise`, or one after five revisions, is `rejected` |
 | `round` | Which draft it was: 1 is the first |
-| `trace_id` | Python only. The trace of this step in Application Insights |
+| `run_id`, `conversation_id`, `trace_id` | The same IDs as in the run record |
+| `schema_version` | The version of this list |
 
 - The task, the draft and the feedback are never in it. `LOG_LEVEL` does not turn it off.
 - **It does not say who decided.** The agent cannot check that. Your application must record the reviewer with the same `call_id`.
 - A refused decision, such as one sent twice, is not logged. If the model fails during a revision, the reviewer sends it again and
-  there are two lines.
-- It goes where the container's logs go. How long they are kept is the platform team's setting, so do not use it as your only record.
+  there are two records.
+- A container that stops suddenly can lose the last records, so keep your application's own record too.
+
+## The run record
+
+Each run leaves one record in Application Insights: which agent version ran, which tools it chose and how it ended, with the run ID and
+the trace ID. It holds no message, tool or answer text. The fields, the queries and what the platform team sets up are in
+[Observability](../observability).
 
 ## What you need first
 
@@ -186,7 +192,7 @@ The pipeline reads this file to create the agent and to publish it on the gatewa
 | `protocols[].protocol` | Keep | How the agent can be called. `responses` is required, because the evaluation and the smoke tests use it. `invocations` is optional |
 | `protocols[].version` | Keep | The version of that protocol |
 | `environment.PYTHONNOUSERSITE` | Keep | Python only. `"1"`: use only the packages in the image |
-| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: message and tool text stay out of the traces. Ask your data owner before you turn it on. Go agents send no traces, so it has no effect there |
+| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: message and tool text stay out of the traces. Ask your data owner before you turn it on. The Go agents never send message text, so it has no effect there |
 | `environment.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | If needed | The same choice for the standard tracing library. Keep it equal to the line above |
 | `gateway.rate_limit_per_minute` | **Yes** | The most calls one caller can make in a minute |
 | `gateway.quota_per_day` | **Yes** | The most calls one caller can make in a day |

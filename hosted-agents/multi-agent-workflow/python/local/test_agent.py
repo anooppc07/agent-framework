@@ -68,3 +68,13 @@ def test_an_unknown_pattern_stops_the_agent():
     assert main.pattern_from_env(None) == main.pattern_from_env(" ") == "sequential"
     with pytest.raises(RuntimeError):
         main.pattern_from_env("parallel")
+
+
+@pytest.mark.asyncio
+async def test_each_agent_leaves_a_record_with_the_same_run_id(caplog):
+    models = fakes()
+    response = await post(main.build_server(models.client), {"input": "SECRET-QUESTION"})
+    records = [r for r in caplog.records if r.name == "agent.records"]
+    assert [(r.step, r.outcome) for r in records] == [("drafter", "completed"), ("reviewer", "completed")]
+    assert {r.run_id for r in records} == {response.json()["id"]} and len({r.trace_id for r in records}) == 1
+    assert "SECRET" not in str([vars(r) for r in records])

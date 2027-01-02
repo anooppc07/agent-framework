@@ -23,7 +23,9 @@ from typing import Literal
 
 from agent_framework import (Agent, Executor, Message, WorkflowBuilder, WorkflowContext, handler,
                              response_handler)
-from opentelemetry import trace
+from opentelemetry import baggage, trace
+
+from run_record import RunRecord, TraceToGateway
 
 MAX_REVISIONS = 5  # a reviewer cannot loop the model forever; the 6th "revise" is turned into a rejection
 WORKFLOW_NAME = "human-in-the-loop-v1"
@@ -61,10 +63,17 @@ class Job:
 
 
 def log_decision(call_id: str, action: str, outcome: str, round_: int) -> None:
-    """One line per decision. Never the task, the draft or the feedback. It cannot say who decided: see the README."""
+    """One record per decision: a log line, and the custom event agent.decision in Application Insights.
+
+    Never the task, the draft or the feedback. It cannot say who decided: see the README.
+    """
     trace_id = trace.format_trace_id(trace.get_current_span().get_span_context().trace_id)
+    record = {"schema_version": "1", "call_id": call_id, "action": action, "outcome": outcome, "round": round_, "trace_id": trace_id,
+              "run_id": str(baggage.get_baggage("azure.ai.agentserver.response_id") or ""),
+              "conversation_id": str(baggage.get_baggage("azure.ai.agentserver.conversation_id") or "")}
     audit_log.info("review decision at=%s call_id=%s action=%s outcome=%s round=%d trace_id=%s",
-                   datetime.now(timezone.utc).isoformat(timespec="seconds"), call_id, action, outcome, round_, trace_id)
+                   datetime.now(timezone.utc).isoformat(timespec="seconds"), call_id, action, outcome, round_, trace_id,
+                   extra={"microsoft.custom_event.name": "agent.decision", **record})
 
 
 class Drafter(Executor):
@@ -129,7 +138,8 @@ def make_workflow(client):
     """The factory the host calls for every request: a FRESH workflow each time (workflows are not shared across requests),
     with the same executor ids each time, so a pause can be resumed by a later request."""
     def build(request):
-        drafter = Drafter(Agent(client=client, instructions=DRAFT_INSTRUCTIONS, name="drafter"))
+        drafter = Drafter(Agent(client=client, instructions=DRAFT_INSTRUCTIONS, name="drafter",
+                                middleware=[RunRecord(DRAFT_INSTRUCTIONS), TraceToGateway()]))
         reviewer = Reviewer()
         return (
             WorkflowBuilder(name=WORKFLOW_NAME, start_executor=drafter, output_from=[drafter, reviewer])

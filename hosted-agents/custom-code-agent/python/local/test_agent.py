@@ -66,3 +66,12 @@ async def test_a_model_error_does_not_leak_to_the_caller():
     models = Models(errors={"agent": RuntimeError("https://private-endpoint/ failed")})
     response = await post(main.build_server(models.client("agent")), {"input": "hello"})
     assert response.json()["status"] == "failed" and "private-endpoint" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_each_run_leaves_one_record_without_text(caplog):
+    host = main.build_server(Models(answers={"agent": "SECRET-ANSWER"}).client("agent"))
+    response = await post(host, {"input": "SECRET-QUESTION"})
+    [record] = [r for r in caplog.records if r.name == "agent.records"]
+    assert (record.outcome, record.run_id) == ("completed", response.json()["id"]) and int(record.trace_id, 16)
+    assert "SECRET" not in str(vars(record))

@@ -157,6 +157,12 @@ Every change goes the same way: branch, pull request, merge, evaluation, approva
 
 If a turn fails, start a new conversation. The agent does not repeat a turn that may already have made a change.
 
+## The run record
+
+Each run leaves one record in Application Insights: which agent version ran, which tools it chose and how it ended, with the run ID and
+the trace ID. It holds no message, tool or answer text. The fields, the queries and what the platform team sets up are in
+[Observability](../observability).
+
 ## Every field explained
 
 **Change it?** says what to do with the example value: **Yes** means set your own, *If needed* means the example is a sensible start,
@@ -182,7 +188,7 @@ The pipeline reads this file to create the agent and to publish it on the gatewa
 | `protocols[].protocol` | Keep | How the agent can be called. `responses` is required, because the evaluation and the smoke tests use it. `invocations` is optional |
 | `protocols[].version` | Keep | The version of that protocol |
 | `environment.PYTHONNOUSERSITE` | Keep | Python only. `"1"`: use only the packages in the image |
-| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: message and tool text stay out of the traces. Ask your data owner before you turn it on. Go agents send no traces, so it has no effect there |
+| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: message and tool text stay out of the traces. Ask your data owner before you turn it on. The Go agents never send message text, so it has no effect there |
 | `environment.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | If needed | The same choice for the standard tracing library. Keep it equal to the line above |
 | `gateway.rate_limit_per_minute` | **Yes** | The most calls one caller can make in a minute |
 | `gateway.quota_per_day` | **Yes** | The most calls one caller can make in a day |

@@ -10,6 +10,7 @@ import (
 
 	"github.com/microsoft/agent-framework-go/agent"
 	"github.com/microsoft/agent-framework-go/message"
+	"go.opentelemetry.io/otel/attribute"
 
 	"agent/foundryhost"
 )
@@ -43,9 +44,13 @@ type decision struct {
 	Feedback string `json:"feedback"`
 }
 
-// logDecision writes one line per decision. Never the task, the draft or the feedback. It cannot say who decided: see the README.
-func logDecision(callID, action, outcome string, round int) {
-	slog.Info("review decision", "at", time.Now().UTC().Format(time.RFC3339), "call_id", callID, "action", action, "outcome", outcome, "round", round)
+// logDecision keeps one record per decision: a log line, and the custom event agent.decision in Application Insights.
+// Never the task, the draft or the feedback. It cannot say who decided: see the README.
+func logDecision(ctx context.Context, callID, action, outcome string, round int) {
+	trace := foundryhost.TraceID(ctx)
+	slog.Info("review decision", "at", time.Now().UTC().Format(time.RFC3339), "call_id", callID, "action", action, "outcome", outcome, "round", round, "trace_id", trace)
+	foundryhost.RecordEvent(ctx, "agent.decision", attribute.String("call_id", callID), attribute.String("action", action),
+		attribute.String("outcome", outcome), attribute.Int("round", round))
 }
 
 // build: draft -> pause for review -> approve | revise | reject.
@@ -66,20 +71,20 @@ func build(newAgent foundryhost.NewAgent) foundryhost.Handler {
 		callID, round := turn.Answer.CallID, len(current.Past)+1
 		switch answer.Action {
 		case "approve":
-			logDecision(callID, answer.Action, "approved", round)
+			logDecision(ctx, callID, answer.Action, "approved", round)
 			say(current.Draft)
 			return nil, nil
 		case "reject":
-			logDecision(callID, answer.Action, "rejected", round)
+			logDecision(ctx, callID, answer.Action, "rejected", round)
 			say(rejected)
 			return nil, nil
 		case "revise":
 			if strings.TrimSpace(answer.Feedback) == "" || len(current.Past) >= maxRevisions {
-				logDecision(callID, answer.Action, "rejected", round)
+				logDecision(ctx, callID, answer.Action, "rejected", round)
 				say(rejected)
 				return nil, nil
 			}
-			logDecision(callID, answer.Action, "revision_requested", round)
+			logDecision(ctx, callID, answer.Action, "revision_requested", round)
 			current.Past = append(current.Past, revise{current.Draft, answer.Feedback})
 			return draft(ctx, drafter, current, say)
 		}

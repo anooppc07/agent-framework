@@ -41,11 +41,11 @@ For every agent, before real users. The agent's owner fills it in. The platform 
 
 ## Traces and live scoring
 
-- [ ] Application Insights is connected. **Platform**
+- [ ] Application Insights was connected to the Foundry project before the agent was deployed. **Platform**
 - [ ] Hosted agents: your data owner has decided if traces may hold message text. It is off in the templates, so live scoring has
-      nothing to read until you turn it on. Go agents send no traces.
-- [ ] If each run must be auditable, the agent writes the [run record](hosted-agents/observability). The export to the audit log and how
-      long it is kept are agreed. **Platform**
+      nothing to read until you turn it on.
+- [ ] A test run shows up as a [run record](hosted-agents/observability) in Application Insights, with the right agent version.
+- [ ] The export of the run records to monitoring and to the audit log, and how long they are kept, are agreed. **Platform**
 - [ ] Prompt agents: Foundry decides what is recorded. Your data owner has agreed to that. **Platform**
 
 ## Limits and cost

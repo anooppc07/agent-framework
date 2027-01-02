@@ -26,13 +26,14 @@ CREDENTIAL = SimpleNamespace(get_token=lambda scope: SimpleNamespace(token=f"tok
 @pytest.fixture
 def gateway():
     """A stand-in for the AI gateway. It records each request and answers with `reply`."""
-    state = SimpleNamespace(requests=[], status=200,
+    state = SimpleNamespace(requests=[], traces=[], status=200,
                             reply={"output": [{"type": "message", "content": [{"type": "output_text", "text": "HELPER-ANSWER"}]}]})
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             state.requests.append((self.path, self.headers["Authorization"], body))
+            state.traces.append(self.headers["traceparent"])
             data = json.dumps(state.reply).encode()
             self.send_response(state.status)
             self.send_header("Content-Length", str(len(data)))
@@ -78,7 +79,7 @@ def test_a_typo_in_the_list_stops_the_agent_and_an_empty_list_is_allowed():
 
 
 @pytest.mark.asyncio
-async def test_the_other_agents_answer_reaches_the_caller(gateway):
+async def test_the_other_agents_answer_reaches_the_caller_and_its_run_has_the_same_trace(gateway, caplog):
     def answer(messages):
         results = [text for role, text in messages if role == "tool"]
         return "It said: " + results[-1] if results else Content.from_function_call(
@@ -87,3 +88,5 @@ async def test_the_other_agents_answer_reaches_the_caller(gateway):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=host), base_url="http://host") as client:
         response = await client.post("/responses", json={"input": "ask the helper"}, timeout=10)
     assert "It said: HELPER-ANSWER" in response.text
+    [record] = [r for r in caplog.records if r.name == "agent.records"]
+    assert gateway.traces[-1].split("-")[1] == record.trace_id and json.loads(record.tool_calls)[0]["name"] == "ask_agent"

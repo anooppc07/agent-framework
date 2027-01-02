@@ -130,3 +130,13 @@ async def test_a_model_error_does_not_leak_to_the_caller():
     models = Models(errors={"agent": RuntimeError("https://private-endpoint/ failed")})
     response, _ = await ask(main.build_server(models.client("agent"), Toolbox().skills()), "hello")
     assert response.json()["status"] == "failed" and "private-endpoint" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_the_record_shows_the_skill_calls_and_no_text(caplog):
+    model = Models(answers={"agent": use_the_skill(["--type", "standard", "--items", "12", "--notice", "5"])}).client("agent")
+    response, _ = await ask(main.build_server(model, Toolbox().skills()), "SECRET-QUESTION")
+    [record] = [r for r in caplog.records if r.name == "agent.records"]
+    assert (record.outcome, record.run_id) == ("completed", response.json()["id"]) and int(record.trace_id, 16)
+    assert [(t["name"], t["outcome"]) for t in json.loads(record.tool_calls)] == [("load_skill", "ok"), ("run_skill_script", "ok")]
+    assert "SECRET" not in str(vars(record)) and "request-rules" not in str(vars(record))

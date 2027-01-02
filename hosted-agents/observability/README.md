@@ -7,13 +7,13 @@ Leaves one record of each run, so that monitoring and audit can see which agent 
 - A hosted agent with one tool that writes one record of each run: which version ran, which tools it chose, how it ended
 - The run ID, the trace ID and the agent's identity on that record, and one trace ID from the caller to the model call
 - No message, tool or answer text in the traces or the record
-- Two small classes that you can add to your other Python agents
+- The same record as every other hosted template: this one explains it and shows how to read it
 
-**Use it when** someone must be able to trace or audit each run.
+**Use it when** you want to see how the run record works, or add it to an agent you already have.
 
-**Choose another when** the standard traces are enough ([custom-code](../custom-code-agent) has them too).
+**Choose another when** you start a new agent: every hosted template already writes the record.
 
-**Python only.** The Go agents send no traces.
+**This example is Python only.** The Go templates write the same record, in `src/foundryhost/record.go`.
 
 ## Controls included
 
@@ -34,7 +34,8 @@ The agent writes one record for each run to Application Insights, table `customE
 | `run_id` | The ID of the response that the caller received |
 | `conversation_id` | The conversation, if the caller uses one |
 | `trace_id` | The trace that holds every step of the run |
-| `gen_ai.agent.name`, `gen_ai.agent.version` | Which agent ran, and which version. Added by Microsoft's hosting package |
+| `step` | The name of the agent inside the container. A template with several agents, such as [multi-agent workflow](../multi-agent-workflow), writes one record for each, with the same `run_id` |
+| `gen_ai.agent.name`, `gen_ai.agent.version` | Which agent ran, and which version, as Foundry knows it |
 | `instructions_version` | A fingerprint of `src/instructions.md`. It changes when the text changes |
 | `model` | The model the agent called |
 | `tool_calls`, `tool_call_count` | Which tools the model chose, in order, and `ok` or `error` for each |
@@ -72,21 +73,50 @@ In the Foundry portal, the agent's **Traces** tab shows the same steps. Search t
 
 | Needed | Why |
 |---|---|
-| Application Insights is connected to the Foundry project | Without it, no trace or record is kept |
+| Application Insights is connected to the Foundry project, **before the agent is deployed** | An agent learns the address when it is deployed. Without it, no trace or record is kept |
 | The role **Monitoring Metrics Publisher** for the agent's identity, if that connection signs in with a managed identity | Without it, the agent may not send anything |
 | The role **Log Analytics Reader** for the people who look at the runs | To read the tables |
 | The export to the Monitoring Framework and to Audit Logging, and how long each keeps the data | The template writes to Application Insights only. Agree the fields above with both teams first |
 
-## Add the record to another Python agent
+### Connect Application Insights
+
+1. Open `https://ai.azure.com` and select your project.
+2. Click **Build**, then **Agents**, then the **Traces** tab.
+3. Click **Connect** and select the Application Insights resource.
+4. Was the agent deployed before this? Then deploy it again: merge a change to it, such as its `description`.
+5. Ask the agent one question, wait five minutes, and run the first query above without the `outcome` filter. You should see one row.
+
+### Send the records to Monitoring and Audit Logging
+
+Application Insights stores its data in a Log Analytics workspace. There, `customEvents` is the table `AppEvents`, and `customDimensions`
+is its column `Properties`. A **data export rule** of that workspace copies every new row as it arrives. One way to do it:
+
+| Goes to | Destination of the rule | Why |
+|---|---|---|
+| Monitoring Framework | An Event Hub | The framework reads the records as they arrive |
+| Audit Logging | A storage account with an immutability policy | Nobody can change or delete a record before its time is over |
+
+1. In the Azure portal, open the Log Analytics workspace. Click **Settings**, **Rules**, then the **Data export rules** tab.
+2. Click **New export rule**, select the table `AppEvents`, and select the destination. Make one rule for each destination.
+
+- The list shows only tables that have data, so run an agent first. The rule copies new rows only, not earlier ones.
+- The destination must be in the same region as the workspace.
+- A rule copies the whole table. If other applications write to the same workspace, their events are copied too.
+- A rule can deliver a record twice. The copies are identical, so the receiver can drop one.
+- If a destination is down for more than 12 hours, the rows of that time are lost there. Set an alert on it.
+
+Microsoft's guide: [Log Analytics data export](https://learn.microsoft.com/azure/azure-monitor/logs/logs-data-export).
+
+## Add the record to a Python agent you already have
 
 1. Copy `src/run_record.py` into the agent's `src` folder.
 2. In `main.py`, import the two classes and add them to `middleware`, with `RunRecord` first:
 
 ```python
-middleware=[RunRecord(INSTRUCTIONS, os.getenv("AZURE_AI_MODEL_DEPLOYMENT_NAME", "")), RejectBlankInput(), TraceToGateway()],
+middleware=[RunRecord(INSTRUCTIONS), RejectBlankInput(), TraceToGateway()],
 ```
 
-An agent that starts other agents in the same container writes one record for each of them, with the same `run_id`.
+`instructions_version` is the fingerprint of the text you give to `RunRecord`. If an agent runs others inside the container, give each its own `RunRecord`.
 
 ## What you need first
 
@@ -209,7 +239,7 @@ The pipeline reads this file to create the agent and to publish it on the gatewa
 | `protocols[].protocol` | Keep | How the agent can be called. `responses` is required, because the evaluation and the smoke tests use it. `invocations` is optional |
 | `protocols[].version` | Keep | The version of that protocol |
 | `environment.PYTHONNOUSERSITE` | Keep | Python only. `"1"`: use only the packages in the image |
-| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: message and tool text stay out of the traces. Ask your data owner before you turn it on. Go agents send no traces, so it has no effect there |
+| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: message and tool text stay out of the traces. Ask your data owner before you turn it on. The Go agents never send message text, so it has no effect there |
 | `environment.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | If needed | The same choice for the standard tracing library. Keep it equal to the line above |
 | `gateway.rate_limit_per_minute` | **Yes** | The most calls one caller can make in a minute |
 | `gateway.quota_per_day` | **Yes** | The most calls one caller can make in a day |
