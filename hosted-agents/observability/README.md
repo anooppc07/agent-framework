@@ -6,7 +6,7 @@ Leaves one record of each run, so that monitoring and audit can see which agent 
 
 - A hosted agent with one tool that writes one record of each run: which version ran, which tools it chose, how it ended
 - The run ID, the trace ID and the agent's identity on that record, and one trace ID from the caller to the model call
-- No message, tool or answer text in the traces or the record
+- No message, tool or answer text in the record or in the agent's own traces
 - The same record as every other hosted template: this one explains it and shows how to read it
 
 **Use it when** you want to see how the run record works, or add it to an agent you already have.
@@ -21,6 +21,7 @@ Every template has the same controls. [`GO-LIVE-CHECKLIST.md`](../../GO-LIVE-CHE
 
 - **Access:** only callers with the role `agent.<project>.<your-agent-name>`, through the gateway, within limits per caller.
 - **Personal data:** Thai bank account and mobile numbers in the caller's text are redacted before the agent sees them.
+- **Fixed behaviour:** a caller sends text only. The model, the instructions and the tools come from your files.
 - **Evaluation gate:** 12 test questions, including Thai, personal data, prompt injection and refusals. A version that
   misses a pass mark is not published.
 - **Release approval:** a named reviewer approves each release. The kill switch stops the agent at once.
@@ -44,9 +45,12 @@ The agent writes one record for each run to Application Insights, table `customE
 | `input_tokens`, `output_tokens`, `duration_ms` | What the run used and how long it took |
 | `schema_version` | The version of this list |
 
-- **It holds no text:** no question, answer, tool argument or tool result. The traces hold none either.
+- **It holds no text:** no question, answer, tool argument or tool result. The agent's own traces hold none either.
+- **Foundry's traces do hold text.** See [Who can read the message text](#who-can-read-the-message-text).
 - **It does not say why the model chose a tool,** and `completed` does not mean that the answer was right.
-- **It does not say who asked.** The gateway knows the caller. If the caller sends a `traceparent` header, the run continues that trace,
+- **Python records name the caller.** Microsoft's package adds `user.id`, the caller's Entra object ID, and `microsoft.tenant.id`. So treat
+  the records and their export as personal data. The Go records do not have them; the gateway knows the caller in both cases.
+- If the caller sends a `traceparent` header, the run continues that trace,
   and the agent sends the same trace ID with each model call.
 - `LOG_LEVEL` does not turn it off. A container that stops suddenly can lose the last records.
 
@@ -86,6 +90,29 @@ In the Foundry portal, the agent's **Traces** tab shows the same steps. Search t
 4. Was the agent deployed before this? Then deploy it again: merge a change to it, such as its `description`.
 5. Ask the agent one question, wait five minutes, and run the first query above without the `outcome` filter. You should see one row.
 
+### Who can read the message text
+
+When Application Insights is connected, Foundry writes its own traces of each model call (role name `responsesapi`). They hold the
+questions and the answers, and can hold the instructions. **No setting in the agent turns this off.** Agree this with your data owner first.
+
+By default the text is in two tables: `AppDependencies`, which everyone who reads logs can open, and `AppGenAIContent`. To leave it in
+one protected table, the platform team does this (a Microsoft preview):
+
+1. An owner of the subscription runs the command below. It changes every Application Insights in that subscription, for new data only.
+
+```powershell
+az feature register --namespace Microsoft.Insights --name protectGenAISensitiveData
+```
+
+2. In the Azure portal, open the Log Analytics workspace. Click **Settings**, **Tables**, find `AppGenAIContent` and set its
+   **Protection level** to **Protected**.
+3. Give the role **Privileged Monitoring Data Reader** to the few people who may read the text.
+4. Ask the agent a question with made-up text, and check that `AppDependencies` no longer holds it.
+
+If no text may be stored at all, do not connect Application Insights until your data owner and the platform team agree another way.
+
+Microsoft's guide: [Restrict access to sensitive content in traces](https://learn.microsoft.com/azure/foundry/observability/how-to/traces-sensitive-content).
+
 ### Send the records to Monitoring and Audit Logging
 
 Application Insights stores its data in a Log Analytics workspace. There, `customEvents` is the table `AppEvents`, and `customDimensions`
@@ -99,7 +126,8 @@ is its column `Properties`. A **data export rule** of that workspace copies ever
 1. In the Azure portal, open the Log Analytics workspace. Click **Settings**, **Rules**, then the **Data export rules** tab.
 2. Click **New export rule**, select the table `AppEvents`, and select the destination. Make one rule for each destination.
 
-- The list shows only tables that have data, so run an agent first. The rule copies new rows only, not earlier ones.
+- The list shows only tables that have data, so run an agent first. The rule copies new rows only, not earlier ones,
+  and needs some minutes to start. Before real users, check that a test run has arrived at the destination.
 - The destination must be in the same region as the workspace.
 - A rule copies the whole table. If other applications write to the same workspace, their events are copied too.
 - A rule can deliver a record twice. The copies are identical, so the receiver can drop one.
@@ -239,7 +267,7 @@ The pipeline reads this file to create the agent and to publish it on the gatewa
 | `protocols[].protocol` | Keep | How the agent can be called. `responses` is required, because the evaluation and the smoke tests use it. `invocations` is optional |
 | `protocols[].version` | Keep | The version of that protocol |
 | `environment.PYTHONNOUSERSITE` | Keep | Python only. `"1"`: use only the packages in the image |
-| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: message and tool text stay out of the traces. Ask your data owner before you turn it on. The Go agents never send message text, so it has no effect there |
+| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: the agent's own traces hold no message or tool text. Foundry's traces do hold it, and this setting does not change that: see `GO-LIVE-CHECKLIST.md`. Ask your data owner before you turn it on. The Go agents never send message text, so it has no effect there |
 | `environment.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | If needed | The same choice for the standard tracing library. Keep it equal to the line above |
 | `gateway.rate_limit_per_minute` | **Yes** | The most calls one caller can make in a minute |
 | `gateway.quota_per_day` | **Yes** | The most calls one caller can make in a day |

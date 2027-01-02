@@ -29,6 +29,7 @@ Every template has the same controls. [`GO-LIVE-CHECKLIST.md`](../../GO-LIVE-CHE
 
 - **Access:** only callers with the role `agent.<project>.<your-agent-name>`, through the gateway, within limits per caller.
 - **Personal data:** Thai bank account and mobile numbers in the caller's text are redacted before the agent sees them.
+- **Fixed behaviour:** a caller sends text only. The model, the instructions and the tools come from your files.
 - **Evaluation gate:** 12 test questions, including Thai, personal data, prompt injection and refusals. A version that
   misses a pass mark is not published.
 - **Release approval:** a named reviewer approves each release. The kill switch stops the agent at once.
@@ -62,7 +63,8 @@ monitoring and audit in the same way as the [run record](../observability). The 
 | `schema_version` | The version of this list |
 
 - The task, the draft and the feedback are never in it. `LOG_LEVEL` does not turn it off.
-- **It does not say who decided.** The agent cannot check that. Your application must record the reviewer with the same `call_id`.
+- **It is no proof of who decided.** A Python record also holds the caller's ID (`user.id`), but the caller can be your application and not
+  the reviewer. Your application must record the reviewer with the same `call_id`.
 - A refused decision, such as one sent twice, is not logged. If the model fails during a revision, the reviewer sends it again and
   there are two records.
 - A container that stops suddenly can lose the last records, so keep your application's own record too.
@@ -192,7 +194,7 @@ The pipeline reads this file to create the agent and to publish it on the gatewa
 | `protocols[].protocol` | Keep | How the agent can be called. `responses` is required, because the evaluation and the smoke tests use it. `invocations` is optional |
 | `protocols[].version` | Keep | The version of that protocol |
 | `environment.PYTHONNOUSERSITE` | Keep | Python only. `"1"`: use only the packages in the image |
-| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: message and tool text stay out of the traces. Ask your data owner before you turn it on. The Go agents never send message text, so it has no effect there |
+| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: the agent's own traces hold no message or tool text. Foundry's traces do hold it, and this setting does not change that: see `GO-LIVE-CHECKLIST.md`. Ask your data owner before you turn it on. The Go agents never send message text, so it has no effect there |
 | `environment.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | If needed | The same choice for the standard tracing library. Keep it equal to the line above |
 | `gateway.rate_limit_per_minute` | **Yes** | The most calls one caller can make in a minute |
 | `gateway.quota_per_day` | **Yes** | The most calls one caller can make in a day |

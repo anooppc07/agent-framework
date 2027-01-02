@@ -9,7 +9,7 @@ from agent_framework import SkillsProvider
 from agent_framework_foundry_hosting import ResponsesHostServer
 from azure.identity import DefaultAzureCredential
 
-from guards import RejectBlankInput, SafeAgent
+from guards import RejectBlankInput, SafeAgent, ignore_caller_options
 from run_record import RunRecord, TraceToGateway
 from settings import client_factory, configure_logging, required
 from toolbox_skills import ToolboxSkills
@@ -27,7 +27,7 @@ def build_server(client, skills) -> ResponsesHostServer:
         middleware=[RunRecord(INSTRUCTIONS), RejectBlankInput(), TraceToGateway()],
         default_options={"store": False},      # the host keeps the conversation, so the model service does not store it
     )
-    return ResponsesHostServer(agent)
+    return ResponsesHostServer(agent, prepare_options=ignore_caller_options)
 
 
 if __name__ == "__main__":

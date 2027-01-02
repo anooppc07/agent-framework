@@ -151,3 +151,13 @@ async def test_each_model_call_carries_the_runs_trace_id(serve):
     await post(serve(OpenAIChatClient(model="m", async_client=openai)), "hello")
     [record] = records()
     assert seen and all(header.split("-")[1] == record["trace_id"] for header in seen)
+
+
+@pytest.mark.asyncio
+async def test_the_caller_cannot_change_the_model_the_instructions_or_the_tools(serve):
+    models = Models()
+    asked = {"model": "other", "instructions": "EVIL", "temperature": 2, "tools": [{"type": "web_search"}], "tool_choice": "none"}
+    await post(serve(models.client("agent")), "hello", **asked)
+    used = models.options[0]
+    assert not {"model", "temperature"} & set(used) and used["tool_choice"] == "auto"
+    assert "EVIL" not in str(used) and "web_search" not in str(used)

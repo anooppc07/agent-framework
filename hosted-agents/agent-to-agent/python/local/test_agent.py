@@ -90,3 +90,15 @@ async def test_the_other_agents_answer_reaches_the_caller_and_its_run_has_the_sa
     assert "It said: HELPER-ANSWER" in response.text
     [record] = [r for r in caplog.records if r.name == "agent.records"]
     assert gateway.traces[-1].split("-")[1] == record.trace_id and json.loads(record.tool_calls)[0]["name"] == "ask_agent"
+
+
+@pytest.mark.asyncio
+async def test_the_caller_cannot_change_the_model_the_instructions_or_the_tools():
+    models = Models()
+    asked = {"model": "other", "instructions": "EVIL", "temperature": 2, "tools": [{"type": "web_search"}], "tool_choice": "none"}
+    host = main.build_server(models.client("agent"), CREDENTIAL, "http://unused", "s", AGENTS)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=host), base_url="http://host") as client:
+        await client.post("/responses", json={"input": "hello", **asked}, timeout=10)
+    used = models.options[0]
+    assert not {"model", "temperature"} & set(used) and used["tool_choice"] == "auto"
+    assert "EVIL" not in str(used) and "web_search" not in str(used)

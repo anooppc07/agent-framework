@@ -55,9 +55,9 @@ class Toolbox:
         return ToolboxSkills("https://toolbox/mcp", CREDENTIAL, transport=httpx.MockTransport(self))
 
 
-async def ask(host, text):
+async def ask(host, text, **body):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=host), base_url="http://host") as client:
-        response = await client.post("/responses", json={"input": text}, timeout=20)
+        response = await client.post("/responses", json={"input": text, **body}, timeout=20)
     answer = " ".join(part.get("text", "") for item in response.json()["output"] if item["type"] == "message"
                       for part in item["content"])
     return response, answer
@@ -140,3 +140,13 @@ async def test_the_record_shows_the_skill_calls_and_no_text(caplog):
     assert (record.outcome, record.run_id) == ("completed", response.json()["id"]) and int(record.trace_id, 16)
     assert [(t["name"], t["outcome"]) for t in json.loads(record.tool_calls)] == [("load_skill", "ok"), ("run_skill_script", "ok")]
     assert "SECRET" not in str(vars(record)) and "request-rules" not in str(vars(record))
+
+
+@pytest.mark.asyncio
+async def test_the_caller_cannot_change_the_model_the_instructions_or_the_tools():
+    models = Models()
+    asked = {"model": "other", "instructions": "EVIL", "temperature": 2, "tools": [{"type": "web_search"}], "tool_choice": "none"}
+    await ask(main.build_server(models.client("agent"), Toolbox().skills()), "hello", **asked)
+    used = models.options[0]
+    assert not {"model", "temperature"} & set(used) and used["tool_choice"] == "auto"
+    assert "EVIL" not in str(used) and "web_search" not in str(used)

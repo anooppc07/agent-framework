@@ -75,3 +75,13 @@ async def test_each_run_leaves_one_record_without_text(caplog):
     [record] = [r for r in caplog.records if r.name == "agent.records"]
     assert (record.outcome, record.run_id) == ("completed", response.json()["id"]) and int(record.trace_id, 16)
     assert "SECRET" not in str(vars(record))
+
+
+@pytest.mark.asyncio
+async def test_the_caller_cannot_change_the_model_the_instructions_or_the_tools():
+    models = Models()
+    asked = {"model": "other", "instructions": "EVIL", "temperature": 2, "tools": [{"type": "web_search"}], "tool_choice": "none"}
+    await post(main.build_server(models.client("agent")), {"input": "hello", **asked})
+    used = models.options[0]
+    assert not {"model", "temperature"} & set(used) and used["tool_choice"] == "auto"
+    assert "EVIL" not in str(used) and "web_search" not in str(used)
