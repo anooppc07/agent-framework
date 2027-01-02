@@ -16,7 +16,8 @@ Runs your own Python or Go code around the model. The example has one tool of it
 
 | | Python | Go |
 |---|---|---|
-| Agent Framework | 1.26 | 0.4.0, **public preview** |
+| Framework | Microsoft Agent Framework 1.26 | None: plain Go. Microsoft's framework for Go has no stable version yet |
+| The model and its tools | Microsoft Agent Framework | `src/foundryhost/agent.go` and `model.go`: our own code on the official OpenAI library for Go |
 | Foundry server | Microsoft's own hosting package | `src/foundryhost/`: our own code, because Microsoft has none for Go yet |
 | Conversation | Foundry's store | Files in the agent's Foundry session, for 30 days, the last 60 messages. Answers to background calls, such as the evaluation's: Foundry's store |
 | Traces and the run record | Sent by Microsoft's packages | Sent by `src/foundryhost/insights.go`: our own code, because Microsoft has no Application Insights exporter for Go |
@@ -247,8 +248,8 @@ This file is already in your project. The model that the agent uses must be in i
 
 ## Call the agent
 
-Both clients use Microsoft Agent Framework (MAF): Python 1.26 and Go 0.4.0. Sign in with `az login` first. Your platform
-team gives you the gateway URL and the agent app ID. Several questions in one command are one conversation.
+The Python client uses Microsoft Agent Framework 1.26, and the Go client uses the official OpenAI library. Sign in with `az login`
+first. Your platform team gives you the gateway URL and the agent app ID. Several questions in one command are one conversation.
 
 ```powershell
 $env:GATEWAY_URL = "https://<apim>.azure-api.net"

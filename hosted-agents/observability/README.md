@@ -353,8 +353,8 @@ This file is already in your project. The model that the agent uses must be in i
 
 ## Call the agent
 
-Both clients use Microsoft Agent Framework (MAF): Python 1.26 and Go 0.4.0. Sign in with `az login` first. Your platform
-team gives you the gateway URL and the agent app ID. Several questions in one command are one conversation.
+The Python client uses Microsoft Agent Framework 1.26, and the Go client uses the official OpenAI library. Sign in with `az login`
+first. Your platform team gives you the gateway URL and the agent app ID. Several questions in one command are one conversation.
 
 ```powershell
 $env:GATEWAY_URL = "https://<apim>.azure-api.net"

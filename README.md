@@ -31,7 +31,8 @@ Not sure? Start with the instruction-based agent. You can move to another templa
 
 - **Prompt agents** have no code, so the agent is the same for both. The `client` folder has a Python and a Go program that call it.
 - **Hosted agents** come in Python, and most of them also in Go. Copy one of them.
-- Both use Microsoft Agent Framework: **1.26 for Python**. For Go it is a separate product, **0.4.0, in public preview**.
+- **Python** uses Microsoft Agent Framework 1.26. **Go** uses no agent framework, because Microsoft's framework for Go has no stable
+  version yet: it is plain Go with the official Azure, OpenAI and OpenTelemetry libraries, all stable versions.
 
 ## How it works with the agent-deployment pipeline
 

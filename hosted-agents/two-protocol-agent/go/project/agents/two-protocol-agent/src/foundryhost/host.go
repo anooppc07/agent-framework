@@ -1,6 +1,6 @@
 // Package foundryhost runs a Go agent as a Microsoft Foundry hosted agent.
 //
-// Agent Framework for Go has no Foundry host of its own yet, so this package implements the container contract: it listens on port
+// Microsoft has no hosting package for Go, so this package implements the container contract: it listens on port
 // 8088, answers GET /readiness, serves the Responses protocol on POST /responses (JSON, server-sent events or background) and
 // GET /responses/{id}, and optionally a second protocol on POST /invocations. It keeps each conversation in files under $HOME, which Foundry persists per session.
 package foundryhost

@@ -12,7 +12,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/microsoft/agent-framework-go/tool/functool"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -50,7 +49,7 @@ func modelServer(t *testing.T) (NewAgent, func() []string) {
 		mutex.Lock()
 		traces = append(traces, r.Header.Get("traceparent"))
 		mutex.Unlock()
-		if strings.Contains(string(data), "fail") {
+		if strings.Contains(string(data), `"fail"`) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -90,7 +89,7 @@ func TestARunLeavesOneRecordInTheCallersTrace(t *testing.T) {
 	for _, broken := range []bool{false, true} {
 		recorder := recordSpans(t)
 		newAgent, traces := modelServer(t)
-		lookup := functool.MustNew(functool.Config{Name: "lookup", Description: "Looks something up."},
+		lookup := NewTool("lookup", "Looks something up.", []Parameter{{"what", "What to look up."}},
 			func(context.Context, lookupInput) (string, error) {
 				if broken {
 					return "", errors.New("SECRET-ERROR")

@@ -14,7 +14,7 @@ A triage agent finds out what the user needs and hands the conversation to a spe
 
 **Choose another when** you do not need your own database (use [multi-agent workflow](../multi-agent-workflow) or [human approval](../human-approval)).
 
-**Python only.** Agent Framework for Go does not support handoff yet.
+**Python only.** The handoff comes from Microsoft Agent Framework, and its Go edition has no stable version yet.
 
 > **Needs a security review before real data.** See [Decide before real data](#decide-before-real-data).
 

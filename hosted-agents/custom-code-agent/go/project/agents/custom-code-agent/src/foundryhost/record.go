@@ -1,23 +1,17 @@
 package foundryhost
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"iter"
 	"log/slog"
 	"net/http"
 	"os"
 	"slices"
-	"sync"
 
-	"github.com/microsoft/agent-framework-go/agent"
-	"github.com/microsoft/agent-framework-go/message"
-	"github.com/microsoft/agent-framework-go/provider/otelprovider"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -58,62 +52,84 @@ type toolCall struct {
 
 // run collects one record: which agent version ran, which tools it chose, and how it ended. Never what was said.
 type run struct {
-	ids          runIDs
-	step         string
-	instructions string // a fingerprint, not the text
-	usage        message.UsageDetails
-
-	mutex sync.Mutex // tools may run at the same time
-	tools []*toolCall
+	ids                       runIDs
+	step                      string
+	instructions              string // a fingerprint, not the text
+	tools                     []toolCall
+	inputTokens, outputTokens int64
+	record, span              trace.Span // span is the same run in OpenTelemetry's names for AI agents
 }
 
-type runKey struct{}
+// startRun records the run of an agent and traces its steps. The traces hold no message or tool text.
+func (a *Agent) startRun(ctx context.Context) (context.Context, *run) {
+	sum := sha256.Sum256([]byte(a.instructions))
+	r := &run{step: a.name, instructions: hex.EncodeToString(sum[:])[:12]}
+	r.ids, _ = ctx.Value(runIDKey{}).(runIDs)
+	ctx, r.record = otel.Tracer(recordTracer).Start(ctx, recordName)
+	ctx, r.span = startStep(ctx, trace.SpanKindInternal, "invoke_agent", a.name, attribute.String("gen_ai.agent.name", a.name))
+	return ctx, r
+}
 
-// Observe records each run of an agent and traces its steps. The traces hold no message or tool text.
-func Observe(instructions string) []agent.Middleware {
-	sum := sha256.Sum256([]byte(instructions))
-	record := agent.Hooks{
-		Agent: func(next agent.RunFunc, ctx context.Context, messages []*message.Message, options ...agent.Option) iter.Seq2[*agent.ResponseUpdate, error] {
-			return func(yield func(*agent.ResponseUpdate, error) bool) {
-				current := &run{instructions: hex.EncodeToString(sum[:])[:12]}
-				current.ids, _ = ctx.Value(runIDKey{}).(runIDs)
-				if a, ok := agent.AgentFromContext(ctx); ok {
-					current.step = a.Name()
-				}
-				ctx, span := current.start(ctx)
-				err := errors.New("stopped early") // also what a panic leaves behind
-				defer func() { current.end(ctx, span, outcomeOf(err), err) }()
-				for update, problem := range next(context.WithValue(ctx, runKey{}, current), messages, options...) {
-					if update != nil {
-						current.usage.Add(update.Usage())
-					}
-					if !yield(update, problem) || problem != nil {
-						err = cmp.Or(problem, err)
-						return
-					}
-				}
-				err = nil
-			}
-		},
-		Function: func(next func(context.Context) (any, error), ctx context.Context, call *agent.FunctionInvocationContext) (any, error) {
-			current, ok := ctx.Value(runKey{}).(*run)
-			if !ok {
-				return next(ctx)
-			}
-			made := &toolCall{call.Function.Name(), "error"}
-			current.mutex.Lock()
-			current.tools = append(current.tools, made)
-			current.mutex.Unlock()
-			result, err := next(ctx)
-			if err == nil {
-				current.mutex.Lock()
-				made.Outcome = "ok"
-				current.mutex.Unlock()
-			}
-			return result, err
-		},
+func (r *run) finish(ctx context.Context, err error) {
+	r.span.SetAttributes(usage(r.inputTokens, r.outputTokens)...)
+	endStep(r.span, err)
+	r.end(ctx, r.record, outcomeOf(err), err)
+}
+
+// ask is one call to the model.
+func (r *run) ask(ctx context.Context, model Model, request Request, say func(string)) (Reply, error) {
+	name := os.Getenv("AZURE_AI_MODEL_DEPLOYMENT_NAME")
+	ctx, span := startStep(ctx, trace.SpanKindClient, "chat", name, attribute.String("gen_ai.request.model", name))
+	err := errors.New("panicked")
+	defer func() { endStep(span, err) }()
+	reply, err := model.Ask(ctx, request, say)
+	r.inputTokens, r.outputTokens = r.inputTokens+reply.InputTokens, r.outputTokens+reply.OutputTokens
+	span.SetAttributes(usage(reply.InputTokens, reply.OutputTokens)...)
+	return reply, err
+}
+
+// call is one tool call.
+func (r *run) call(ctx context.Context, tools []Tool, call Call) string {
+	name := call.Name
+	if !slices.ContainsFunc(tools, func(t Tool) bool { return t.Name == name }) {
+		name = "unknown" // the model made the name up, so it can hold anything
 	}
-	return []agent.Middleware{record, otelprovider.NewMiddleware(otelprovider.MiddlewareConfig{})}
+	ctx, span := startStep(ctx, trace.SpanKindInternal, "execute_tool", name,
+		attribute.String("gen_ai.tool.name", name), attribute.String("gen_ai.tool.call.id", call.ID), attribute.String("gen_ai.tool.type", "function"))
+	result, err := runTool(ctx, tools, call)
+	endStep(span, err)
+	outcome := "ok"
+	if err != nil {
+		outcome = "error"
+	}
+	r.tools = append(r.tools, toolCall{name, outcome})
+	return result
+}
+
+// startStep and endStep trace one step, with OpenTelemetry's names for AI agents.
+func startStep(ctx context.Context, kind trace.SpanKind, operation, target string, fields ...attribute.KeyValue) (context.Context, trace.Span) {
+	fields = append(fields, attribute.String("gen_ai.operation.name", operation), attribute.String("gen_ai.provider.name", "microsoft.foundry"))
+	return otel.Tracer("agent").Start(ctx, operation+" "+target, trace.WithSpanKind(kind), trace.WithAttributes(fields...))
+}
+
+func endStep(span trace.Span, err error) {
+	if err != nil {
+		span.SetAttributes(attribute.String("error.type", errorType(err)))
+		span.SetStatus(codes.Error, "")
+	}
+	span.End()
+}
+
+func usage(input, output int64) []attribute.KeyValue {
+	return []attribute.KeyValue{attribute.Int64("gen_ai.usage.input_tokens", input), attribute.Int64("gen_ai.usage.output_tokens", output)}
+}
+
+// errorType is the type only: an error's text can hold data.
+func errorType(err error) string {
+	if err == nil {
+		return ""
+	}
+	return fmt.Sprintf("%T", err)
 }
 
 func outcomeOf(err error) string {
@@ -127,13 +143,8 @@ func outcomeOf(err error) string {
 func recordRefused(ctx context.Context) {
 	refused := &run{}
 	refused.ids, _ = ctx.Value(runIDKey{}).(runIDs)
-	ctx, span := refused.start(ctx)
+	ctx, span := otel.Tracer(recordTracer).Start(ctx, recordName)
 	refused.end(ctx, span, "refused", nil)
-}
-
-// start opens the span that holds all others of this run. It continues the caller's trace if the call brought one.
-func (r *run) start(ctx context.Context) (context.Context, trace.Span) {
-	return otel.Tracer(recordTracer).Start(ctx, recordName)
 }
 
 // RecordEvent sends a custom event of your own, such as a person's decision, with the IDs of the run. Never put text from a user in it.
@@ -152,13 +163,8 @@ func RecordEvent(ctx context.Context, name string, fields ...attribute.KeyValue)
 
 // end writes the record as the attributes of the run's span. The exporter also sends them as the custom event agent.run.
 func (r *run) end(ctx context.Context, span trace.Span, outcome string, err error) {
-	r.mutex.Lock()
-	tools := slices.Clone(r.tools)
-	listed, _ := json.Marshal(append([]*toolCall{}, tools[:min(len(tools), mostToolCalls)]...))
-	r.mutex.Unlock()
-	errorType := ""
+	listed, _ := json.Marshal(append([]toolCall{}, r.tools[:min(len(r.tools), mostToolCalls)]...))
 	if err != nil {
-		errorType = fmt.Sprintf("%T", err) // the type only: an error's text can hold data
 		span.SetStatus(codes.Error, "")
 	}
 	span.SetAttributes(
@@ -170,11 +176,11 @@ func (r *run) end(ctx context.Context, span trace.Span, outcome string, err erro
 		attribute.String("instructions_version", r.instructions),
 		attribute.String("model", os.Getenv("AZURE_AI_MODEL_DEPLOYMENT_NAME")),
 		attribute.String("outcome", outcome),
-		attribute.String("error_type", errorType),
+		attribute.String("error_type", errorType(err)),
 		attribute.String("tool_calls", string(listed)),
-		attribute.Int("tool_call_count", len(tools)),
-		attribute.Int64("input_tokens", int64(r.usage.InputTokenCount)),
-		attribute.Int64("output_tokens", int64(r.usage.OutputTokenCount)),
+		attribute.Int("tool_call_count", len(r.tools)),
+		attribute.Int64("input_tokens", r.inputTokens),
+		attribute.Int64("output_tokens", r.outputTokens),
 	)
 	span.End()
 	slog.InfoContext(ctx, "agent run", "run_id", r.ids.run, "outcome", outcome, "trace_id", span.SpanContext().TraceID().String())

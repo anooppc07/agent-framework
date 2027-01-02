@@ -1,4 +1,4 @@
-// Call a deployed agent through the AI gateway with Microsoft Agent Framework for Go.
+// Call a deployed agent through the AI gateway.
 //
 //	go run . "What are the support hours?"
 //	go run . -stream "What are the support hours?" "And for urgent requests?"
@@ -21,10 +21,9 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
-	"github.com/microsoft/agent-framework-go/agent"
-	"github.com/microsoft/agent-framework-go/provider/openaiprovider"
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v3/responses"
 )
 
 const (
@@ -49,8 +48,8 @@ func loadSettings() (settings, error) {
 	return s, nil
 }
 
-// newAgent returns the deployed agent as an Agent Framework agent. Its instructions, model and tools live on the server.
-func newAgent(s settings, credential azcore.TokenCredential) *agent.Agent {
+// connect returns a client for the deployed agent. Its instructions, model and tools live on the server.
+func connect(s settings, credential azcore.TokenCredential) openai.Client {
 	base := fmt.Sprintf("%s/ai/%s/%s", s.gatewayURL, s.project, s.agent)
 	options := []option.RequestOption{
 		option.WithRequestTimeout(180 * time.Second),
@@ -69,36 +68,54 @@ func newAgent(s settings, credential azcore.TokenCredential) *agent.Agent {
 	} else {
 		options = append(options, option.WithBaseURL(base+"/openai/v1/"))
 	}
-	return openaiprovider.NewResponsesAgent(openai.NewClient(options...), openaiprovider.AgentConfig{
-		// The client library requires a model name. The deployed agent decides the model, not the caller.
-		Model:  s.agent,
-		Config: agent.Config{Name: s.agent},
-	})
+	return openai.NewClient(options...)
 }
 
-func ask(ctx context.Context, a *agent.Agent, questions []string, stream bool) error {
-	session, err := a.CreateSession(ctx)
-	if err != nil {
-		return err
-	}
+// ask sends the questions as one conversation and prints each answer.
+func ask(ctx context.Context, client openai.Client, agent string, questions []string, stream bool) error {
+	previous := "" // the last answer's ID: the next question continues from it
 	for _, question := range questions {
-		if stream {
-			for update, err := range a.RunText(ctx, question, agent.WithSession(session), agent.Stream(true)) {
-				if err != nil {
-					return err
-				}
-				fmt.Print(update)
-			}
-			fmt.Println()
-			continue
+		params := responses.ResponseNewParams{
+			// The client library requires a model name. The deployed agent decides the model, not the caller.
+			Model: agent,
+			Input: responses.ResponseNewParamsInputUnion{OfString: openai.String(question)},
 		}
-		response, err := a.RunText(ctx, question, agent.WithSession(session)).Collect()
+		if previous != "" {
+			params.PreviousResponseID = openai.String(previous)
+		}
+		answer, err := send(ctx, client, params, stream)
 		if err != nil {
 			return err
 		}
-		fmt.Println(response)
+		if answer.Status != responses.ResponseStatusCompleted {
+			return fmt.Errorf("the agent did not finish its answer: %s %s", answer.Status, answer.Error.Message)
+		}
+		if !stream {
+			fmt.Print(answer.OutputText())
+		}
+		fmt.Println()
+		previous = answer.ID
 	}
 	return nil
+}
+
+func send(ctx context.Context, client openai.Client, params responses.ResponseNewParams, stream bool) (*responses.Response, error) {
+	if !stream {
+		return client.Responses.New(ctx, params)
+	}
+	events := client.Responses.NewStreaming(ctx, params)
+	defer func() { _ = events.Close() }()
+	for events.Next() {
+		switch event := events.Current(); event.Type {
+		case "response.output_text.delta":
+			fmt.Print(event.Delta)
+		case "response.completed", "response.failed", "response.incomplete":
+			return &event.Response, nil
+		case "error":
+			return nil, fmt.Errorf("the agent failed: %s", event.Message)
+		}
+	}
+	return nil, cmp.Or(events.Err(), errors.New("the answer was cut off"))
 }
 
 func run() error {
@@ -115,7 +132,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	return ask(context.Background(), newAgent(s, credential), flag.Args(), *stream)
+	return ask(context.Background(), connect(s, credential), s.agent, flag.Args(), *stream)
 }
 
 func main() {
