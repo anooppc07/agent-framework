@@ -1,4 +1,4 @@
-"""Two guards every agent of this template set has: blank input never reaches the model, and errors never reach the caller."""
+"""Three guards: blank input never reaches the model, errors never reach the caller, and the caller cannot change the agent."""
 import logging
 
 from agent_framework import (Agent, AgentContext, AgentMiddleware, AgentResponse, AgentResponseUpdate, Content, Message,
@@ -8,6 +8,12 @@ log = logging.getLogger(__name__)
 
 REJECTED = "REJECTED: input must be a non-empty string"
 MODEL_FAILED = "The model call failed. See the agent's logs."
+
+
+def ignore_caller_options(request, options) -> dict:
+    """The caller sends text and nothing else. Without this, the host passes the request's `model`, `instructions`, `tools` and
+    other fields to the model call, so a caller could choose another model, or add instructions and tools of their own."""
+    return {}
 
 
 class RejectBlankInput(AgentMiddleware):

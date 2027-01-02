@@ -3,6 +3,7 @@
     uv run --project ../project/agents/human-approval/src pytest
 """
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -32,7 +33,7 @@ async def post(host, body):
         return (await client.post("/responses", json={"conversation": {"id": "c1"}, **body}, timeout=10)).json()
 
 
-async def decide(host, call_id, **decision):
+async def decide(host, call_id, /, **decision):
     return await post(host, {"input": [{"type": "function_call_output", "call_id": call_id, "output": json.dumps(decision)}]})
 
 
@@ -94,3 +95,43 @@ async def test_a_blank_task_never_reaches_the_model_and_a_model_error_does_not_l
     broken = Models(errors={"drafter": RuntimeError("https://private-endpoint/ failed")})
     body = await post(main.build_server(broken.client("drafter")), {"input": "hello", "conversation": {"id": "c2"}})
     assert body["status"] == "failed" and "private-endpoint" not in json.dumps(body)
+
+
+async def test_each_decision_is_logged_without_text_whatever_the_log_level(caplog):
+    logging.getLogger().setLevel(logging.ERROR)
+    host = main.build_server(numbered().client("drafter"))
+    logging.getLogger().setLevel(logging.ERROR)                       # as with LOG_LEVEL=ERROR; the host sets it too
+    first = pending(await post(host, {"input": "Write a notice"}))[0]
+    await decide(host, first, action="publish")                       # refused: not a decision
+    second = pending(await decide(host, first, action="revise", feedback="secret feedback", call_id="forged"))[0]
+    approved = await decide(host, second, action="approve")
+    await decide(host, second, action="approve")                      # used already
+    third = pending(await post(host, {"input": "Write a notice"}))[0]
+    await decide(host, third, action="reject")
+    fourth = pending(await post(host, {"input": "Write a notice"}))[0]
+    await decide(host, fourth, action="revise", feedback=" ")
+    records = [vars(r) for r in caplog.records if r.name == "agent.decisions"]
+    assert {r["microsoft.custom_event.name"] for r in records} == {"agent.decision"}        # so Application Insights keeps them
+    assert [(r["call_id"], r["action"], r["outcome"], r["round"]) for r in records][1] == (second, "approve", "approved", 2)
+    assert records[1]["run_id"] == approved["id"] and len({r["run_id"] for r in records}) == 4
+    lines = [r["message"] for r in records]
+    assert all(line.startswith("review decision at=20") for line in lines)
+    traces = [line.rpartition(" trace_id=")[2] for line in lines]
+    assert all(len(t) == 32 and int(t, 16) for t in traces) and len(set(traces)) == 4      # a real trace, one for each decision
+    assert [line.rpartition(" trace_id=")[0].split(" ", 3)[3] for line in lines] == [
+        f"call_id={first} action=revise outcome=revision_requested round=1",
+        f"call_id={second} action=approve outcome=approved round=2",
+        f"call_id={third} action=reject outcome=rejected round=1",
+        f"call_id={fourth} action=revise outcome=rejected round=1",
+    ]
+    assert not any(text in line for line in lines for text in ("DRAFT", "secret", "notice"))
+
+
+@pytest.mark.asyncio
+async def test_each_draft_leaves_a_record_without_text(caplog):
+    host = main.build_server(numbered().client("drafter"))
+    response = await post(host, {"input": "Write a SECRET-TASK"})
+    [record] = [r for r in caplog.records if r.name == "agent.records"]
+    body = response if isinstance(response, dict) else response.json()
+    assert (record.step, record.outcome, record.run_id) == ("drafter", "completed", body["id"]) and int(record.trace_id, 16)
+    assert not any(text in str(vars(record)) for text in ("SECRET", "DRAFT"))

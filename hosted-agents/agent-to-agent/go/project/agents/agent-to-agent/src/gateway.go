@@ -15,8 +15,8 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
-	"github.com/microsoft/agent-framework-go/tool"
-	"github.com/microsoft/agent-framework-go/tool/functool"
+
+	"agent/foundryhost"
 )
 
 // callableAgent is one entry of CALLABLE_AGENTS: <project>/<agent> for a prompt agent, <project>/<agent>:hosted for a hosted agent.
@@ -77,15 +77,16 @@ Asking other agents
 }
 
 type askInput struct {
-	Agent    string `json:"agent" jsonschema:"The agent to ask, exactly as listed in the instructions: <project>/<agent>."`
-	Question string `json:"question" jsonschema:"The question for that agent, complete and self-contained."`
+	Agent    string `json:"agent"`
+	Question string `json:"question"`
 }
 
-func (g *gateway) askAgent() tool.Tool {
-	return functool.MustNew(functool.Config{
-		Name:        "ask_agent",
-		Description: "Ask another agent of the platform through the AI gateway and return its answer.",
-	}, func(ctx context.Context, in askInput) (string, error) { return g.ask(ctx, in), nil })
+func (g *gateway) askAgent() foundryhost.Tool {
+	return foundryhost.NewTool("ask_agent", "Ask another agent of the platform through the AI gateway and return its answer.",
+		[]foundryhost.Parameter{
+			{Name: "agent", Description: "The agent to ask, exactly as listed in the instructions: <project>/<agent>."},
+			{Name: "question", Description: "The question for that agent, complete and self-contained."},
+		}, func(ctx context.Context, in askInput) (string, error) { return g.ask(ctx, in), nil })
 }
 
 // ask always answers in words, so the model can tell the user what happened. The model chooses the agent, so the name is untrusted: only
@@ -128,6 +129,7 @@ func (g *gateway) ask(ctx context.Context, in askInput) string {
 	}
 	request.Header.Set("Authorization", "Bearer "+token.Token)
 	request.Header.Set("Content-Type", "application/json")
+	foundryhost.ForwardTrace(ctx, request.Header) // the other agent's run continues this trace
 	response, err := http.DefaultClient.Do(request)
 	if errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Sprintf("The call to %s timed out after %s.", target.name, g.timeout)

@@ -1,13 +1,19 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"agent/fakemodel"
 	"agent/foundryhost"
@@ -96,6 +102,75 @@ func TestTheSixthRevisionIsARejection(t *testing.T) {
 	callID, _ := pending(t, reply)
 	if got := c.ask(decide(callID, `{"action":"revise","feedback":"again"}`)).text(); got != rejected {
 		t.Error(got)
+	}
+}
+
+func TestEachDecisionIsLoggedWithoutText(t *testing.T) {
+	var log bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	spans := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
+	c := newCaller(t, &foundryhost.Host{Agent: build(numbered().NewAgent)})
+
+	first, _ := pending(t, c.ask(task))
+	c.post("/responses", decide(first, `{"action":"publish"}`)) // refused: not a decision
+	second, _ := pending(t, c.ask(decide(first, `{"action":"revise","feedback":"secret feedback"}`)))
+	c.ask(decide(second, `{"action":"approve"}`))
+	c.post("/responses", decide(second, `{"action":"approve"}`)) // used already
+	third, _ := pending(t, c.ask(task))
+	c.ask(decide(third, `{"action":"reject"}`))
+	fourth, _ := pending(t, c.ask(task))
+	c.ask(decide(fourth, `{"action":"revise","feedback":" "}`))
+
+	var lines, traces []string
+	for line := range strings.Lines(log.String()) {
+		if strings.Contains(line, "review decision") { // the other lines are the run records
+			line, id, _ := strings.Cut(strings.TrimSpace(line), " trace_id=")
+			lines, traces = append(lines, line), append(traces, id)
+		}
+	}
+	want := []string{
+		"call_id=" + first + " action=revise outcome=revision_requested round=1",
+		"call_id=" + second + " action=approve outcome=approved round=2",
+		"call_id=" + third + " action=reject outcome=rejected round=1",
+		"call_id=" + fourth + " action=revise outcome=rejected round=1",
+	}
+	if len(lines) != len(want) {
+		t.Fatal(log.String())
+	}
+	for i := range want {
+		if !strings.Contains(lines[i], "review decision") || !strings.Contains(lines[i], " at=") || !strings.HasSuffix(lines[i], want[i]) {
+			t.Error(lines[i])
+		}
+	}
+	if len(traces[0]) != 32 || traces[0] == strings.Repeat("0", 32) || traces[0] == traces[1] {
+		t.Error("each decision needs the ID of its own trace:", traces)
+	}
+	events, runs := 0, map[string]bool{}
+	for _, span := range spans.Ended() {
+		if span.Name() != "agent.decision" { // sent to Application Insights under this name
+			continue
+		}
+		fields := map[string]string{}
+		for _, a := range span.Attributes() {
+			fields[string(a.Key)] = a.Value.Emit()
+		}
+		if !strings.HasSuffix(want[events], "call_id="+fields["call_id"]+" action="+fields["action"]+" outcome="+fields["outcome"]+" round="+fields["round"]) ||
+			fields["trace_id"] != traces[events] || fields["run_id"] == "" {
+			t.Error(fields)
+		}
+		runs[fields["run_id"]] = true
+		events++
+	}
+	if events != len(want) || len(runs) != len(want) {
+		t.Errorf("%d events in %d runs", events, len(runs))
+	}
+	for _, text := range []string{"DRAFT", "secret", "notice"} {
+		if strings.Contains(log.String(), text) {
+			t.Error("the log holds text:", text)
+		}
 	}
 }
 

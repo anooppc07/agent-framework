@@ -14,7 +14,7 @@ A triage agent finds out what the user needs and hands the conversation to a spe
 
 **Choose another when** you do not need your own database (use [multi-agent workflow](../multi-agent-workflow) or [human approval](../human-approval)).
 
-**Python only.** Agent Framework for Go does not support handoff yet.
+**Python only.** The handoff comes from Microsoft Agent Framework, and its Go edition has no stable version yet.
 
 > **Needs a security review before real data.** See [Decide before real data](#decide-before-real-data).
 
@@ -24,6 +24,7 @@ Every template has the same controls. [`GO-LIVE-CHECKLIST.md`](../../GO-LIVE-CHE
 
 - **Access:** only callers with the role `agent.<project>.<your-agent-name>`, through the gateway, within limits per caller.
 - **Personal data:** Thai bank account and mobile numbers in the caller's text are redacted before the agent sees them.
+- **Fixed behaviour:** a caller sends text only. The model, the instructions and the tools come from your files.
 - **Evaluation gate:** 12 test questions, including Thai, personal data, prompt injection and refusals. A version that
   misses a pass mark is not published.
 - **Release approval:** a named reviewer approves each release. The kill switch stops the agent at once.
@@ -157,6 +158,12 @@ Every change goes the same way: branch, pull request, merge, evaluation, approva
 
 If a turn fails, start a new conversation. The agent does not repeat a turn that may already have made a change.
 
+## The run record
+
+Each run leaves one record in Application Insights: which agent version ran, which tools it chose and how it ended, with the run ID and
+the trace ID. It holds no message, tool or answer text. The fields, the queries and what the platform team sets up are in
+[Observability](../observability).
+
 ## Every field explained
 
 **Change it?** says what to do with the example value: **Yes** means set your own, *If needed* means the example is a sensible start,
@@ -182,7 +189,7 @@ The pipeline reads this file to create the agent and to publish it on the gatewa
 | `protocols[].protocol` | Keep | How the agent can be called. `responses` is required, because the evaluation and the smoke tests use it. `invocations` is optional |
 | `protocols[].version` | Keep | The version of that protocol |
 | `environment.PYTHONNOUSERSITE` | Keep | Python only. `"1"`: use only the packages in the image |
-| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: message and tool text stay out of the traces. Ask your data owner before you turn it on. Go agents send no traces, so it has no effect there |
+| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: the agent's own traces hold no message or tool text. Foundry's traces do hold it, and this setting does not change that: see `GO-LIVE-CHECKLIST.md`. Ask your data owner before you turn it on. The Go agents never send message text, so it has no effect there |
 | `environment.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | If needed | The same choice for the standard tracing library. Keep it equal to the line above |
 | `gateway.rate_limit_per_minute` | **Yes** | The most calls one caller can make in a minute |
 | `gateway.quota_per_day` | **Yes** | The most calls one caller can make in a day |
@@ -258,7 +265,7 @@ the pipeline refuses names that contain KEY, SECRET, PASSWORD or TOKEN.
 | `VAULT_URL` | **Yes** | The address of your Key Vault |
 | `PEPPER_NAME` | If needed | The **name** of the Key Vault secret that hides user and conversation ids. Never put its value here |
 | `TENANT_ID` | **Yes** | One fixed value for your company. Do not change it later: stored conversations could not be found |
-| `LOG_LEVEL` | If needed | How much the agent writes to its log: `DEBUG`, `INFO`, `WARNING` or `ERROR`. Python only |
+| `LOG_LEVEL` | Keep | Leave it at `INFO`. Other values do not change what a running agent logs: Microsoft's hosting package for Python sets the level to `INFO` when it starts, and the Go agents always log at `INFO` |
 
 ### `src/config/policy.yaml`: who may see which fact
 

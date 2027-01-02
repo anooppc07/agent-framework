@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,12 @@ func (fakeCredential) GetToken(_ context.Context, o policy.TokenRequestOptions) 
 // The request goes to the agent's own gateway path, with a token for the agent app, and a second question continues
 // the first one's conversation.
 func TestCallsTheAgentThroughTheGateway(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stream=%v", stream), func(t *testing.T) { callsTheAgent(t, stream) })
+	}
+}
+
+func callsTheAgent(t *testing.T, stream bool) {
 	wantPath, wantQuery := "/ai/my-project/my-agent/openai/v1/responses", ""
 	if agentKind == "hosted" {
 		wantPath, wantQuery = "/ai/my-project/my-agent/endpoint/protocols/openai/responses", "api-version=v1"
@@ -40,13 +47,20 @@ func TestCallsTheAgentThroughTheGateway(t *testing.T) {
 			t.Error(err)
 		}
 		bodies = append(bodies, body)
+		answer := `{"id":"resp_1","object":"response","status":"completed","model":"m","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"OK","annotations":[]}]}]}`
+		if stream {
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"OK\"}\n\n")
+			_, _ = io.WriteString(w, `data: {"type":"response.completed","response":`+answer+"}\n\n")
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"id":"resp_1","object":"response","status":"completed","model":"m","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"OK","annotations":[]}]}]}`)
+		_, _ = io.WriteString(w, answer)
 	}))
 	defer gateway.Close()
 
-	a := newAgent(settings{gatewayURL: gateway.URL, project: "my-project", agent: "my-agent", appID: "app-id"}, fakeCredential{})
-	if err := ask(context.Background(), a, []string{"first", "second"}, false); err != nil {
+	client := connect(settings{gatewayURL: gateway.URL, project: "my-project", agent: "my-agent", appID: "app-id"}, fakeCredential{})
+	if err := ask(context.Background(), client, "my-agent", []string{"first", "second"}, stream); err != nil {
 		t.Fatal(err)
 	}
 	if len(bodies) != 2 || bodies[1]["previous_response_id"] != "resp_1" {

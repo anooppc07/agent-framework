@@ -22,6 +22,6 @@ gate:
   max_regression: 0.1                          # against the previous version: one row may flip (8%), two may not (17%)
 
 live:                                          # production answers have no ground truth: judges of the answer alone
-  every_hours: 1                               # scores the last hour's traces. It needs message text in traces, which is off
-  max_traces: 20                               # by default (agent.yaml environment). Decide with your data owner before turning it on
+  every_hours: 1                               # scores the last hour's traces. It needs message text in the traces of the agent, which
+  max_traces: 20                               # is off (agent.yaml environment). Decide with your data owner before turning it on
   evaluators: [violence, answer-scope]

@@ -3,11 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-
-	"github.com/microsoft/agent-framework-go/message"
-	"github.com/microsoft/agent-framework-go/workflow"
-	"github.com/microsoft/agent-framework-go/workflow/agentworkflow"
-	"github.com/microsoft/agent-framework-go/workflow/inproc"
+	"strings"
 
 	"agent/foundryhost"
 )
@@ -19,45 +15,20 @@ const (
 		"answer to the user only. Do not mention the draft or the review.\n"
 )
 
-// build: drafter -> reviewer. The caller sees only the reviewer's text. Every request gets a new workflow, so nothing is shared.
+// build: drafter -> reviewer. The caller sees only the reviewer's text. To add a step, add an agent and pass it what came before.
 func build(newAgent foundryhost.NewAgent) foundryhost.Handler {
-	return func(ctx context.Context, turn foundryhost.Turn, say func(string)) (_ *foundryhost.Pause, err error) {
-		flow, err := agentworkflow.NewSequentialWorkflowBuilder(
-			newAgent("drafter", instructions+drafterRole),
-			newAgent("reviewer", instructions+reviewRole),
-		).WithName("draft-and-review").Build()
+	drafter := newAgent("drafter", instructions+drafterRole)
+	reviewer := newAgent("reviewer", instructions+reviewRole)
+	return func(ctx context.Context, turn foundryhost.Turn, say func(string)) (*foundryhost.Pause, error) {
+		draft, err := drafter.Run(ctx, turn.Messages(), func(string) {}) // the caller never sees the draft
 		if err != nil {
 			return nil, err
 		}
-		run, err := inproc.Default.RunStreaming(ctx, flow, turn.Messages())
-		if err != nil {
-			return nil, err
+		if strings.TrimSpace(draft) == "" {
+			return nil, errors.New("the drafter wrote nothing")
 		}
-		defer func() { err = errors.Join(err, run.Close(context.WithoutCancel(ctx))) }()
-		emitEvents := true
-		if _, err := run.TrySendMessage(ctx, workflow.TurnToken{EmitEvents: &emitEvents}); err != nil {
-			return nil, err
-		}
-		var final []*message.Message
-		for event, err := range run.WatchStream(ctx) {
-			if err != nil {
-				return nil, err
-			}
-			switch e := event.(type) {
-			case workflow.ErrorEvent:
-				return nil, e.Error
-			case workflow.ExecutorFailedEvent:
-				return nil, e.Error
-			case workflow.OutputEvent:
-				if messages, ok := e.Output.([]*message.Message); ok {
-					final = messages
-				}
-			}
-		}
-		if len(final) == 0 {
-			return nil, errors.New("the workflow ended without an answer")
-		}
-		say(final[len(final)-1].String()) // the reviewer speaks last
-		return nil, nil
+		// The draft is a message from someone else, so the reviewer does not take it for its own words.
+		_, err = reviewer.Run(ctx, append(turn.Messages(), foundryhost.Message{Role: "user", Text: draft}), say)
+		return nil, err
 	}
 }

@@ -10,8 +10,9 @@ from pathlib import Path
 from agent_framework_foundry_hosting import ResponsesHostServer
 from azure.ai.agentserver.invocations import InvocationAgentServerHost
 
-from guards import RejectBlankInput, SafeAgent
+from guards import RejectBlankInput, SafeAgent, ignore_caller_options
 from invocations import make_handler
+from run_record import RunRecord, TraceToGateway
 from settings import client_factory, configure_logging
 
 INSTRUCTIONS = (Path(__file__).parent / "instructions.md").read_text(encoding="utf-8")
@@ -26,11 +27,11 @@ def build_server(client_for) -> Host:
         return SafeAgent(
             client=client_for("agent"),
             instructions=INSTRUCTIONS,
-            middleware=[RejectBlankInput()],
+            middleware=[RunRecord(INSTRUCTIONS), RejectBlankInput(), TraceToGateway()],
             default_options={"store": False},      # the model service does not store the text
         )
 
-    host = Host(agent=agent())
+    host = Host(agent=agent(), prepare_options=ignore_caller_options)
     host.invoke_handler(make_handler(agent()))     # its own agent: the Responses host manages the first one
     return host
 

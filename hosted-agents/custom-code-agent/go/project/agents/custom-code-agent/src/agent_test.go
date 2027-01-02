@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/microsoft/agent-framework-go/tool"
-
 	"agent/fakemodel"
 	"agent/foundryhost"
 )
@@ -33,7 +31,7 @@ func TestDueDateCountsWorkingDays(t *testing.T) {
 }
 
 func TestToolTakesTheModelsArguments(t *testing.T) {
-	got, err := requestDueDate().(tool.FuncTool).Call(t.Context(), `{"request_type":"standard","submitted_on":"2026-01-08"}`)
+	got, err := requestDueDate().Run(t.Context(), `{"request_type":"standard","submitted_on":"2026-01-08"}`)
 	if err != nil || got != "2026-01-13" {
 		t.Error(got, err)
 	}

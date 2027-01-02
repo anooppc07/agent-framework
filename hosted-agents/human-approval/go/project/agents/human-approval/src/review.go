@@ -4,10 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
+	"time"
 
-	"github.com/microsoft/agent-framework-go/agent"
-	"github.com/microsoft/agent-framework-go/message"
+	"go.opentelemetry.io/otel/attribute"
 
 	"agent/foundryhost"
 )
@@ -41,6 +42,15 @@ type decision struct {
 	Feedback string `json:"feedback"`
 }
 
+// logDecision keeps one record per decision: a log line, and the custom event agent.decision in Application Insights.
+// Never the task, the draft or the feedback. It cannot say who decided: see the README.
+func logDecision(ctx context.Context, callID, action, outcome string, round int) {
+	trace := foundryhost.TraceID(ctx)
+	slog.Info("review decision", "at", time.Now().UTC().Format(time.RFC3339), "call_id", callID, "action", action, "outcome", outcome, "round", round, "trace_id", trace)
+	foundryhost.RecordEvent(ctx, "agent.decision", attribute.String("call_id", callID), attribute.String("action", action),
+		attribute.String("outcome", outcome), attribute.Int("round", round))
+}
+
 // build: draft -> pause for review -> approve | revise | reject.
 func build(newAgent foundryhost.NewAgent) foundryhost.Handler {
 	drafter := newAgent("drafter", instructions)
@@ -56,18 +66,23 @@ func build(newAgent foundryhost.NewAgent) foundryhost.Handler {
 		if json.Unmarshal([]byte(turn.Answer.Output), &answer) != nil {
 			return nil, foundryhost.BadAnswerError(`output must be JSON such as {"action": "approve"}.`)
 		}
+		callID, round := turn.Answer.CallID, len(current.Past)+1
 		switch answer.Action {
 		case "approve":
+			logDecision(ctx, callID, answer.Action, "approved", round)
 			say(current.Draft)
 			return nil, nil
 		case "reject":
+			logDecision(ctx, callID, answer.Action, "rejected", round)
 			say(rejected)
 			return nil, nil
 		case "revise":
 			if strings.TrimSpace(answer.Feedback) == "" || len(current.Past) >= maxRevisions {
+				logDecision(ctx, callID, answer.Action, "rejected", round)
 				say(rejected)
 				return nil, nil
 			}
+			logDecision(ctx, callID, answer.Action, "revision_requested", round)
 			current.Past = append(current.Past, revise{current.Draft, answer.Feedback})
 			return draft(ctx, drafter, current, say)
 		}
@@ -76,18 +91,17 @@ func build(newAgent foundryhost.NewAgent) foundryhost.Handler {
 }
 
 // draft writes the next draft and stops. The caller gets a short PREVIEW message, and the draft itself in the pending request.
-func draft(ctx context.Context, drafter *agent.Agent, current job, say func(string)) (*foundryhost.Pause, error) {
-	messages := []*message.Message{message.NewText("Task: " + current.Task)}
+func draft(ctx context.Context, drafter *foundryhost.Agent, current job, say func(string)) (*foundryhost.Pause, error) {
+	messages := []foundryhost.Message{{Role: "user", Text: "Task: " + current.Task}}
 	for _, past := range current.Past {
-		earlier := message.NewText(past.Draft)
-		earlier.Role = message.RoleAssistant
-		messages = append(messages, earlier, message.NewText("Revision feedback: "+past.Feedback))
+		messages = append(messages, foundryhost.Message{Role: "assistant", Text: past.Draft},
+			foundryhost.Message{Role: "user", Text: "Revision feedback: " + past.Feedback})
 	}
-	response, err := drafter.Run(ctx, messages).Collect()
+	text, err := drafter.Run(ctx, messages, func(string) {}) // the caller gets the draft in the pending request
 	if err != nil {
 		return nil, err
 	}
-	current.Draft = response.String()
+	current.Draft = text
 	round := len(current.Past) + 1
 	say(fmt.Sprintf("PREVIEW: a draft is ready for your review (round %d). Answer the pending request_info.", round))
 	return &foundryhost.Pause{Request: reviewRequest{current.Draft, round}, State: current}, nil

@@ -6,24 +6,25 @@ import (
 	"strings"
 	"time"
 
-	"github.com/microsoft/agent-framework-go/tool"
-	"github.com/microsoft/agent-framework-go/tool/functool"
+	"agent/foundryhost"
 )
 
 // EXAMPLE: replace with your own rule. Keep it the same as in instructions.md.
 var workingDays = map[string]int{"standard": 3}
 
 type dueDateInput struct {
-	RequestType string `json:"request_type" jsonschema:"The kind of request. Allowed value: standard."`
-	SubmittedOn string `json:"submitted_on" jsonschema:"The day the request was submitted, as YYYY-MM-DD."`
+	RequestType string `json:"request_type"`
+	SubmittedOn string `json:"submitted_on"`
 }
 
 // requestDueDate is your own code. The model decides when to call it; Go does the arithmetic, so the date is never a guess.
-func requestDueDate() tool.Tool {
-	return functool.MustNew(functool.Config{
-		Name:        "request_due_date",
-		Description: "Return the date by which a request is completed. Counts Monday to Friday; public holidays are not counted.",
-	}, func(_ context.Context, in dueDateInput) (string, error) { return dueDate(in), nil })
+func requestDueDate() foundryhost.Tool {
+	return foundryhost.NewTool("request_due_date",
+		"Return the date by which a request is completed. Counts Monday to Friday; public holidays are not counted.",
+		[]foundryhost.Parameter{
+			{Name: "request_type", Description: "The kind of request. Allowed value: standard."},
+			{Name: "submitted_on", Description: "The day the request was submitted, as YYYY-MM-DD."},
+		}, func(_ context.Context, in dueDateInput) (string, error) { return dueDate(in), nil })
 }
 
 // dueDate treats its arguments as untrusted, because the model chooses them. A refusal is a sentence the model can pass on.

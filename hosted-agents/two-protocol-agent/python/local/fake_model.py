@@ -27,6 +27,7 @@ class Models:
         self.errors = errors or {}   # role -> exception raised on that role's call
         self.delays = delays or {}   # role -> seconds to wait inside the call (forces interleaving)
         self.calls = []              # (role, [(msg_role, text)])
+        self.options = []            # the options of each model call: model, instructions, tools, ...
         self.tool_results = []       # (role, [result of each tool call the model was shown]), one entry per model call
 
     def client(self, role):
@@ -34,6 +35,8 @@ class Models:
 
         class Client(FunctionInvocationLayer, BaseChatClient):
             def _inner_get_response(self, *, messages, stream, options, **kw):
+                outer.options.append(dict(options))
+
                 async def reply():
                     outer.calls.append((role, [(m.role, _text(m)) for m in messages]))
                     outer.tool_results.append((role, [str(c.result) for m in messages for c in m.contents

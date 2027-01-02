@@ -11,7 +11,8 @@ from agent_framework_foundry_hosting import ResponsesHostServer
 from azure.identity import DefaultAzureCredential
 
 from ask_agent import instructions, make_ask_agent, parse_callable_agents
-from guards import RejectBlankInput, SafeAgent
+from guards import RejectBlankInput, SafeAgent, ignore_caller_options
+from run_record import RunRecord, TraceToGateway
 from settings import client_factory, configure_logging
 
 INSTRUCTIONS = (Path(__file__).parent / "instructions.md").read_text(encoding="utf-8")
@@ -24,10 +25,10 @@ def build_server(client, credential=None, gateway_url: str = "", agents_scope: s
         client=client,
         instructions=instructions(INSTRUCTIONS, callable_agents),
         tools=[make_ask_agent(credential, gateway_url, agents_scope, callable_agents, timeout, max_chars)],
-        middleware=[RejectBlankInput()],
+        middleware=[RunRecord(INSTRUCTIONS), RejectBlankInput(), TraceToGateway()],
         default_options={"store": False},      # the host keeps the conversation, so the model service does not store it
     )
-    return ResponsesHostServer(agent)
+    return ResponsesHostServer(agent, prepare_options=ignore_caller_options)
 
 
 def main():

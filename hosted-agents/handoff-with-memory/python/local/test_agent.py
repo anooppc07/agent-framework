@@ -394,6 +394,19 @@ async def test_22b_a_successful_turn_logs_no_failure(cosmos, caplog):
     assert not [rec for rec in caplog.records if rec.name == "agents.failures"], "a successful turn was logged as a failure"
 
 
+async def test_22e_each_agent_leaves_a_record_without_text_or_user(cosmos, caplog):
+    m = Models(answers={"shared": script(call("handoff_to_requests"), "SECRET-ANSWER")})
+    r = await say(server(cosmos, m), "SECRET-QUESTION", "SECRET-c", user="SECRET-user")
+    records = [rec for rec in caplog.records if rec.name == "agent.records"]
+    assert [(rec.step, rec.outcome) for rec in records] == [("triage", "completed"), ("requests", "completed")]
+    assert {rec.run_id for rec in records} == {r.json()["id"]} and len({rec.trace_id for rec in records}) == 1
+    assert not any(text in str(vars(rec)) for rec in records for text in ("SECRET-ANSWER", "SECRET-QUESTION", "SECRET-user"))
+    caplog.clear()
+    await say(server(cosmos, Models(answers={"shared": "x"})), " ", "c22e")
+    await say(server(cosmos, Models(answers={"shared": "HALF"}, unfinished=True)), "hello", "c22f")
+    assert [rec.outcome for rec in caplog.records if rec.name == "agent.records"] == ["refused", "failed"]
+
+
 async def test_22c_a_failed_turn_is_logged_once_not_once_per_layer(cosmos, caplog):
     m = Models(errors={"shared": RuntimeError(SECRET)})
     with caplog.at_level("ERROR"):

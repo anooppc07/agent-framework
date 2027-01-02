@@ -16,10 +16,11 @@ One agent that can be called in two ways: **Responses** for a conversation, and 
 
 | | Python | Go |
 |---|---|---|
-| Agent Framework | 1.26 | 0.4.0, **public preview** |
+| Framework | Microsoft Agent Framework 1.26 | None: plain Go. Microsoft's framework for Go has no stable version yet |
+| The model and its tools | Microsoft Agent Framework | `src/foundryhost/agent.go` and `model.go`: our own code on the official OpenAI library for Go |
 | Foundry server | Microsoft's own hosting package | `src/foundryhost/`: our own code, because Microsoft has none for Go yet |
 | Conversation | Foundry's store | Files in the agent's Foundry session, for 30 days, the last 60 messages. Answers to background calls, such as the evaluation's: Foundry's store |
-| Traces | Yes, without message text | No traces. Logs only |
+| Traces and the run record | Sent by Microsoft's packages | Sent by `src/foundryhost/insights.go`: our own code, because Microsoft has no Application Insights exporter for Go |
 
 Choose Python unless your team works in Go. Copy **one** of the two, not both.
 
@@ -29,6 +30,7 @@ Every template has the same controls. [`GO-LIVE-CHECKLIST.md`](../../GO-LIVE-CHE
 
 - **Access:** only callers with the role `agent.<project>.<your-agent-name>`, through the gateway, within limits per caller.
 - **Personal data:** Thai bank account and mobile numbers in the caller's text are redacted before the agent sees them.
+- **Fixed behaviour:** a caller sends text only. The model, the instructions and the tools come from your files.
 - **Evaluation gate:** 12 test questions, including Thai, personal data, prompt injection and refusals. A version that
   misses a pass mark is not published.
 - **Release approval:** a named reviewer approves each release. The kill switch stops the agent at once.
@@ -41,6 +43,12 @@ Every template has the same controls. [`GO-LIVE-CHECKLIST.md`](../../GO-LIVE-CHE
 | Remembers the conversation | Yes | No |
 | Format | Fixed by the Responses standard | Yours, in `src/invocations` |
 | Evaluation gate and smoke tests | Yes | No: the pipeline tests the agent through Responses only |
+
+## The run record
+
+Each run leaves one record in Application Insights: which agent version ran, which tools it chose and how it ended, with the run ID and
+the trace ID. It holds no message, tool or answer text. The fields, the queries and what the platform team sets up are in
+[Observability](../observability).
 
 ## What you need first
 
@@ -163,7 +171,7 @@ The pipeline reads this file to create the agent and to publish it on the gatewa
 | `protocols[].protocol` | Keep | How the agent can be called. `responses` is required, because the evaluation and the smoke tests use it. `invocations` is optional |
 | `protocols[].version` | Keep | The version of that protocol |
 | `environment.PYTHONNOUSERSITE` | Keep | Python only. `"1"`: use only the packages in the image |
-| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: message and tool text stay out of the traces. Ask your data owner before you turn it on. Go agents send no traces, so it has no effect there |
+| `environment.ENABLE_SENSITIVE_DATA` | If needed | `"false"`: the agent's own traces hold no message or tool text. Foundry's traces do hold it, and this setting does not change that: see `GO-LIVE-CHECKLIST.md`. Ask your data owner before you turn it on. The Go agents never send message text, so it has no effect there |
 | `environment.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | If needed | The same choice for the standard tracing library. Keep it equal to the line above |
 | `gateway.rate_limit_per_minute` | **Yes** | The most calls one caller can make in a minute |
 | `gateway.quota_per_day` | **Yes** | The most calls one caller can make in a day |
@@ -234,7 +242,7 @@ the pipeline refuses names that contain KEY, SECRET, PASSWORD or TOKEN.
 
 | Field | Change it? | What it does |
 |---|---|---|
-| `LOG_LEVEL` | If needed | How much the agent writes to its log: `DEBUG`, `INFO`, `WARNING` or `ERROR`. Python only |
+| `LOG_LEVEL` | Keep | Leave it at `INFO`. Other values do not change what a running agent logs: Microsoft's hosting package for Python sets the level to `INFO` when it starts, and the Go agents always log at `INFO` |
 
 ### `project.yaml`: what the template needs from it
 
@@ -249,8 +257,8 @@ This file is already in your project. The model that the agent uses must be in i
 
 ## Call the agent with Responses (a conversation)
 
-Both clients use Microsoft Agent Framework (MAF): Python 1.26 and Go 0.4.0. Sign in with `az login` first. Your platform
-team gives you the gateway URL and the agent app ID. Several questions in one command are one conversation.
+The Python client uses Microsoft Agent Framework 1.26, and the Go client uses the official OpenAI library. Sign in with `az login`
+first. Your platform team gives you the gateway URL and the agent app ID. Several questions in one command are one conversation.
 
 ```powershell
 $env:GATEWAY_URL = "https://<apim>.azure-api.net"

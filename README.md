@@ -1,6 +1,6 @@
 # Agent templates
 
-Nine starter agents for the SCBX AI platform. Pick one by what it must **do**, copy its folder into your project, change the lines
+Ten starter agents for the SCBX AI platform. Pick one by what it must **do**, copy its folder into your project, change the lines
 marked `EDIT`, and merge. The `agent-deployment` pipeline tests it, asks for approval and publishes it on the AI gateway.
 
 ## Pick a template
@@ -18,6 +18,7 @@ marked `EDIT`, and merge. The `agent-deployment` pipeline tests it, asks for app
 |---|---|---|---|
 | Run your own code | [Custom-code agent](hosted-agents/custom-code-agent) | Yes | Yes |
 | Serve both conversations and one-shot jobs | [Responses and Invocations agent](hosted-agents/two-protocol-agent) | Yes | Yes |
+| See how each run is recorded for monitoring and audit. Every hosted template does it | [Observability agent](hosted-agents/observability) | Yes | Same record, in the other Go templates |
 | Follow shared, versioned rules | [Skills-based agent](hosted-agents/skills-based-agent) | Yes | No |
 | Ask other agents | [Agent-to-agent](hosted-agents/agent-to-agent) | Yes | Yes |
 | Wait for a person's decision | [Human approval](hosted-agents/human-approval) | Yes | Yes |
@@ -30,7 +31,8 @@ Not sure? Start with the instruction-based agent. You can move to another templa
 
 - **Prompt agents** have no code, so the agent is the same for both. The `client` folder has a Python and a Go program that call it.
 - **Hosted agents** come in Python, and most of them also in Go. Copy one of them.
-- Both use Microsoft Agent Framework: **1.26 for Python**. For Go it is a separate product, **0.4.0, in public preview**.
+- **Python** uses Microsoft Agent Framework 1.26. **Go** uses no agent framework, because Microsoft's framework for Go has no stable
+  version yet: it is plain Go with the official Azure, OpenAI and OpenTelemetry libraries, all stable versions.
 
 ## How it works with the agent-deployment pipeline
 

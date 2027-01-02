@@ -3,12 +3,9 @@ package fakemodel
 
 import (
 	"context"
-	"iter"
 	"sync"
 
-	"github.com/microsoft/agent-framework-go/agent"
-	"github.com/microsoft/agent-framework-go/message"
-	"github.com/microsoft/agent-framework-go/tool"
+	"agent/foundryhost"
 )
 
 // Call is one call that a fake model received.
@@ -33,29 +30,23 @@ func (m *Models) Calls() []Call {
 }
 
 // NewAgent has the type foundryhost.NewAgent.
-func (m *Models) NewAgent(name, _ string, _ ...tool.Tool) *agent.Agent {
-	run := func(_ context.Context, messages []*message.Message, _ ...agent.Option) iter.Seq2[*agent.ResponseUpdate, error] {
-		return func(yield func(*agent.ResponseUpdate, error) bool) {
-			call := Call{Agent: name}
-			for _, m := range messages {
-				text := ""
-				for _, content := range m.Contents {
-					if t, ok := content.(*message.TextContent); ok {
-						text += t.Text
-					}
-				}
-				call.Texts = append(call.Texts, text)
-			}
-			m.mutex.Lock()
-			m.calls = append(m.calls, call)
-			m.mutex.Unlock()
-			reply, err := m.Reply(call)
-			if err != nil {
-				yield(nil, err)
-				return
-			}
-			yield(&agent.ResponseUpdate{Role: message.RoleAssistant, AuthorName: name, Contents: message.Contents{&message.TextContent{Text: reply}}}, nil)
-		}
+func (m *Models) NewAgent(name, instructions string, tools ...foundryhost.Tool) *foundryhost.Agent {
+	return foundryhost.AgentsOn(m)(name, instructions, tools...)
+}
+
+// Ask implements foundryhost.Model.
+func (m *Models) Ask(_ context.Context, request foundryhost.Request, say func(string)) (foundryhost.Reply, error) {
+	call := Call{Agent: request.Agent}
+	for _, message := range request.Messages {
+		call.Texts = append(call.Texts, message.Text)
 	}
-	return agent.New(agent.ProviderConfig{ProviderName: "fake", Run: run}, agent.Config{Name: name})
+	m.mutex.Lock()
+	m.calls = append(m.calls, call)
+	m.mutex.Unlock()
+	text, err := m.Reply(call)
+	if err != nil {
+		return foundryhost.Reply{}, err
+	}
+	say(text)
+	return foundryhost.Reply{Text: text}, nil
 }
